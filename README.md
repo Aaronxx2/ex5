@@ -205,11 +205,3 @@ The tests use volumes where the right answer is known in advance:
 - **bad inputs and the demo itself**, with real NRRD, CSV and MP4 files (`test_bad_input.py`, `test_ex0.py`).
 
 All the test cases, and the bugs put in on purpose to check that the tests find them: [docs/TESTING.md](docs/TESTING.md).
-
-## Use of AI
-
-I used Claude Code as a coding assistant, much more in matala 5 than in matala 1.
-
-**Matala 1.** The ideas are mine: the approach, the checks on the shapes, the choices in DESIGN.md (rounding, borders, gray scale, frame size) and the test ideas (sphere, voxels that hold their own coordinates, comparison with the slow version). The AI turned my pseudo-code into Python and helped with the NumPy version.
-
-**Matala 5.** I chose what to improve: the CUDA version (an idea of the professor), a window, and movements around a chosen point with an exact angle. The AI proposed the smooth images, the key planes and the computation in millimeters. It also wrote the code of these parts (`slicing_gpu.py`, `trajectory.py`, `viewer.py`, the smooth cut in `slicing.py`), their tests and most of their documentation, and ran the tests and the measurements on my computer.
