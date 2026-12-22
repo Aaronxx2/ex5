@@ -67,6 +67,26 @@ Both versions give exactly the same images (`tests/test_fast_matches_slow.py`).
 
 Most of the time of a cut is now spent on computing the positions of the points and reading the voxels, about 3 to 6 ms each for the biggest cut. The professor said that there is no need to go much over 100, so we stopped here.
 
+### On the graphics card (CUDA)
+
+`python benchmark.py --gpu --size N` on my PC, plugged in: Intel Core Ultra 9 285H and NVIDIA GeForce RTX 5070 Ti Laptop (12 GB), driver 617.14, CuPy 14.3.0. 200 cuts per test, 30 for 1000³. The CUDA times include the copy of each image back to the PC, but not the copy of the volume (0.1 s, 0.35 s for 1000³).
+
+Cuts per second:
+
+| Volume | Worst case, NumPy | Worst case, CUDA | Gain | Random, NumPy | Random, CUDA | Gain |
+|---|---|---|---|---|---|---|
+| 32³ | 11 146 | 12 162 | 1.1 | 11 325 | 11 965 | 1.1 |
+| 64³ | 6 796 | 12 981 | 1.9 | 9 709 | 9 469 | 1.0 |
+| 128³ | 2 674 | 10 020 | 3.7 | 5 207 | 10 359 | 2.0 |
+| 256³ | 292 | 6 881 | 24 | 1 120 | 11 073 | 9.9 |
+| 500³ | 46 | 2 642 | 57 | 194 | 5 142 | 27 |
+| 1000³ | 11 | 768 | 69 | 34 | 2 310 | 68 |
+
+- The bigger the volume, the bigger the gain. Under about 64³ there is almost no gain: starting the kernel takes longer than the cut.
+- The NumPy version uses one core of the processor, so this is not a comparison with the best possible CPU version.
+- The kernel uses 64-bit numbers like NumPy, and gives exactly the same images. In a first test on 60 big cuts, 32-bit numbers were about 2 times faster but changed 101 891 of the 21 million pixels, so we kept 64 bits.
+- For the whole program on MRHead, `--gpu` does not help: `planes_100.csv` takes 1.2 s instead of 1.0 s. The 100 cuts take 0.03 s instead of 0.28 s, but loading CuPy costs more than that. The card is useful for big volumes, or when many cuts are made one after the other.
+
 ## What we learned
 
 - The first version was correct but 30 times too slow. The same steps on whole arrays were enough, without changing the algorithm.

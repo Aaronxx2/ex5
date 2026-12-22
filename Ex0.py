@@ -58,6 +58,21 @@ def check_planes(planes):
     return sizes
 
 
+def make_cut(volume, first_points, gpu):
+    # Returns the function that cuts the volume: cut(a1, a2, b, c) -> image.
+    if not gpu:
+        return lambda *points: extract_slice(volume, *points)
+    try:
+        from slicing_gpu import GpuVolume
+    except ImportError:
+        raise ValueError("--gpu needs CuPy: python -m pip install -r requirements-gpu.txt")
+    start = time.perf_counter()
+    cut = GpuVolume(volume).extract_slice
+    cut(*first_points)  # the first cut also compiles the kernel
+    print(f"Graphics card ready in {time.perf_counter() - start:.2f} s (copy of the volume, kernel)")
+    return cut
+
+
 def to_frame(image, low, high, frame_height, frame_width):
     # Gray scale from low (black) to high (white), image in the middle of a black frame.
     pixels = np.clip((image - low) / (high - low) * 255, 0, 255).astype(np.uint8)
@@ -74,6 +89,7 @@ def main(argv=None):
     parser.add_argument("csv_file", type=Path)
     parser.add_argument("mp4_file", type=Path)
     parser.add_argument("--fps", type=int, default=10, help="frames per second of the video (default 10)")
+    parser.add_argument("--gpu", action="store_true", help="compute the cuts on an NVIDIA graphics card (needs CuPy)")
     args = parser.parse_args(argv)
 
     volume = load_volume(args.nrrd_file)
@@ -82,6 +98,7 @@ def main(argv=None):
 
     # Check every plane before writing anything, and get the size of each image.
     sizes = check_planes(planes)
+    cut = make_cut(volume, four_points(planes[0][1]), args.gpu)
 
     # Same gray scale for every frame: 0 is black and the max of the volume is white.
     # So the same value always has the same brightness in the whole video.
@@ -103,7 +120,7 @@ def main(argv=None):
         with imageio.get_writer(temp_file, fps=args.fps) as video:
             for row_number, points in planes:
                 start = time.perf_counter()
-                image = extract_slice(volume, *four_points(points))
+                image = cut(*four_points(points))
                 cut_time += time.perf_counter() - start
 
                 video.append_data(to_frame(image, low, high, frame_height, frame_width))

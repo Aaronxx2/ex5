@@ -33,6 +33,14 @@ python -m pytest                                                              # 
 python benchmark.py                                                           # cuts per second on 500^3
 ```
 
+With an NVIDIA card (driver for CUDA 13), the cuts can run on the card. The images are exactly the same:
+
+```powershell
+python -m pip install -r requirements-gpu.txt
+python Ex0.py MRHead_1.nrrd planes_100.csv demo.mp4 --gpu
+python benchmark.py --gpu
+```
+
 ## CSV format
 
 One plane per row, the same header as the professor's example:
@@ -51,6 +59,7 @@ Coordinates are voxel indices (not millimeters). With 3 points the order is `a, 
 |---|---|
 | `Ex0.py` | the demo: NRRD + CSV -> MP4 |
 | `slicing.py` | the checks and the cut (the algorithm) |
+| `slicing_gpu.py` | the same cut as a CUDA kernel, for NVIDIA cards (optional) |
 | `make_planes.py` | makes CSV files of planes for a volume |
 | `benchmark.py` | measures the cuts per second |
 | `tests/` | the tests, and `slow_slicing.py`, the first loop version kept as a reference |
@@ -66,13 +75,14 @@ Coordinates are voxel indices (not millimeters). With 3 points the order is `a, 
 
 ## Testing
 
-`python -m pytest` runs the 113 tests in a few seconds. They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 133 tests in a few seconds (the 20 tests of the CUDA version are skipped without an NVIDIA card). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 
 - **a sphere**: a plane cuts it along a disk of known size, in any direction (`test_sphere.py`);
 - **voxels that hold their own coordinates**: each pixel tells which voxel was read (`test_coordinates.py`);
 - **the slow version**: the fast NumPy version must give exactly the same images as the loop version that follows the pseudo-code (`test_fast_matches_slow.py`);
+- **the CUDA version** must also give exactly the images of the NumPy version (`test_gpu.py`);
 - **bad inputs and the demo itself**, with real NRRD, CSV and MP4 files (`test_bad_input.py`, `test_ex0.py`).
 
 All the test cases, and the bugs put in on purpose to check that the tests find them: [docs/TESTING.md](docs/TESTING.md).

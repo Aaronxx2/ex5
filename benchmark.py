@@ -8,11 +8,11 @@ from make_planes import random_planes, rotating_planes
 from slicing import extract_slice, four_points
 
 
-def measure(volume, planes):
+def measure(cut, planes):
     # Cuts per second, only the computation (no file reading, no video).
     start = time.perf_counter()
     for points in planes:
-        extract_slice(volume, *four_points(points))
+        cut(*four_points(points))
     return len(planes) / (time.perf_counter() - start)
 
 
@@ -20,6 +20,7 @@ def main():
     parser = argparse.ArgumentParser(description="Measure how many cuts per second slicing.py computes.")
     parser.add_argument("--size", type=int, default=500, help="the volume is size^3 bytes (default 500)")
     parser.add_argument("--count", type=int, default=200, help="number of cuts per test (default 200)")
+    parser.add_argument("--gpu", action="store_true", help="also measure the CUDA version (needs CuPy)")
     args = parser.parse_args()
 
     # Random bytes, stored with x first like a volume read from a NRRD file.
@@ -28,13 +29,26 @@ def main():
     volume = np.asfortranarray(rng.integers(0, 256, shape, dtype=np.uint8))
     print(f"Volume {shape} uint8, {platform.processor() or platform.machine()}, Python {platform.python_version()}")
 
+    cuts = [("NumPy", lambda *points: extract_slice(volume, *points))]
+    if args.gpu:
+        import cupy as cp
+        from slicing_gpu import GpuVolume
+        start = time.perf_counter()
+        on_card = GpuVolume(volume)
+        cp.cuda.Device().synchronize()  # the card works in the background: wait for the end
+        name = cp.cuda.runtime.getDeviceProperties(0)["name"].decode()
+        print(f"{name}, volume copied in {time.perf_counter() - start:.3f} s")
+        # The time of the CUDA version includes the copy of each image back to the PC.
+        cuts.append(("CUDA", on_card.extract_slice))
+
     tests = [
         ("big squares turning around the center (worst case)", rotating_planes(shape, args.count, 1)),
         ("random triangles and trapezoids", random_planes(shape, args.count, 0)),
     ]
     for name, planes in tests:
-        extract_slice(volume, *four_points(planes[0]))  # first call not counted
-        print(f"{name}: {measure(volume, planes):.1f} cuts per second")
+        for version, cut in cuts:
+            cut(*four_points(planes[0]))  # first call not counted
+            print(f"{name}, {version}: {measure(cut, planes):.1f} cuts per second")
 
 
 if __name__ == "__main__":
