@@ -22,11 +22,11 @@ def coordinate_volume(shape, dtype=np.uint32):
     return values.reshape(shape, order="F")
 
 
-def assert_same_images(volume, planes):
+def assert_same_images(volume, planes, smooth=False):
     on_card = GpuVolume(volume)
     for points in planes:
-        expected = extract_slice(volume, *four_points(points))
-        image = on_card.extract_slice(*four_points(points))
+        expected = extract_slice(volume, *four_points(points), smooth=smooth)
+        image = on_card.extract_slice(*four_points(points), smooth=smooth)
         assert image.dtype == expected.dtype.newbyteorder("=")  # same type, byte order of the PC
         assert np.array_equal(image, expected)
 
@@ -47,6 +47,15 @@ def test_big_images():
     # Long rows and many blocks of threads, like the real scans.
     volume = coordinate_volume((256, 256, 130))
     assert_same_images(volume, rotating_planes(volume.shape, 10, 1) + random_planes(volume.shape, 10, 5))
+
+
+@pytest.mark.parametrize("dtype", ["u1", "i1", "u2", "i2", "u4", "i4", ">u2"])
+def test_smooth_every_voxel_type(dtype):
+    # Random values: the mix of 8 voxels is different for every pixel.
+    volume = np.random.default_rng(0).integers(0, 100, (40, 50, 30)).astype(dtype)
+    if volume.dtype.kind == "i":
+        volume -= 50  # negative values too
+    assert_same_images(volume, random_planes(volume.shape, 30, 2), smooth=True)
 
 
 @pytest.mark.parametrize("dtype", ["u1", "i1", "u2", "i2", "u4", "i4", ">u2"])

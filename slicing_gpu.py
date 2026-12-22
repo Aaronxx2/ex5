@@ -13,13 +13,33 @@ from slicing import TINY, check_shape, image_size
 # VOXEL is the type of a voxel, given at compile time.
 # The decimal numbers are double (64 bits), like in NumPy: float is faster but changes some pixels.
 KERNEL = """
+// Trilinear interpolation, same steps as read_smooth in slicing.py.
+__device__ double read_smooth(const VOXEL* volume, long long sx, long long sy, long long sz,
+                              double px, double py, double pz)
+{
+    long long ix = (long long)px, iy = (long long)py, iz = (long long)pz;
+    double fx = px - ix, fy = py - iy, fz = pz - iz;
+    long long jx = min(ix + 1, sx - 1), jy = min(iy + 1, sy - 1), jz = min(iz + 1, sz - 1);
+
+    long long ys[4] = {iy, jy, iy, jy}, zs[4] = {iz, iz, jz, jz};
+    double v[4];  // the 8 voxels mixed along x
+    for (int k = 0; k < 4; k++) {
+        const VOXEL* row = volume + sx * (ys[k] + sy * zs[k]);
+        double left = row[ix];
+        v[k] = left + fx * (row[jx] - left);
+    }
+    double top = v[0] + fy * (v[1] - v[0]);
+    double bottom = v[2] + fy * (v[3] - v[2]);
+    return floor(top + fz * (bottom - top) + 0.5);
+}
+
 extern "C" __global__ void cut(
     const VOXEL* volume, int sx, int sy, int sz,
     VOXEL* E, int height, int width,
     double a1x, double a1y, double a1z, double a2x, double a2y, double a2z,
     double abx, double aby, double abz,  // v_ab, step of 1 along the side a1 -> b
     double acx, double acy, double acz,  // v_ac, step of 1 along the side a2 -> c
-    double dab, double dbc, double tiny)
+    double dab, double dbc, double tiny, int smooth)
 {
     // Each thread computes one pixel: row y, position x1 along the row.
     int x1 = blockIdx.x * blockDim.x + threadIdx.x;
@@ -44,13 +64,19 @@ extern "C" __global__ void cut(
     double pz = sz1 + x1 * (dz / d12);
     if (!(px >= 0 && py >= 0 && pz >= 0 && px <= sx - 1 && py <= sy - 1 && pz <= sz - 1)) return;
 
+    int x = (int)((dbc / 2 - d12 / 2) + x1);  // the row is centered in the image
+    if (x >= width) return;
+    long long pixel = (long long)y * width + x;
+
+    if (smooth) {
+        E[pixel] = (VOXEL)read_smooth(volume, sx, sy, sz, px, py, pz);
+        return;
+    }
     // Nearest voxel, .5 goes up. x is first in memory, like in the NRRD file.
     long long ix = (long long)(px + 0.5);
     long long iy = (long long)(py + 0.5);
     long long iz = (long long)(pz + 0.5);
-
-    int x = (int)((dbc / 2 - d12 / 2) + x1);  // the row is centered in the image
-    if (x < width) E[(long long)y * width + x] = volume[ix + sx * (iy + sy * iz)];
+    E[pixel] = volume[ix + sx * (iy + sy * iz)];
 }
 """
 
@@ -75,7 +101,7 @@ class GpuVolume:
         # fmad=false: no multiply and add in one step, which rounds differently from NumPy.
         self.kernel = cp.RawKernel(KERNEL, "cut", options=(f"-DVOXEL={voxel}", "--fmad=false"))
 
-    def cut_on_gpu(self, a1, a2, b, c):
+    def cut_on_gpu(self, a1, a2, b, c, smooth=False):
         # Same image as slicing.extract_slice, left in the memory of the card.
         a1, a2, b, c, dab, dbc = check_shape(a1, a2, b, c)
         v_ab = (b - a1) / dab
@@ -86,9 +112,9 @@ class GpuVolume:
         numbers = [np.float64(v) for v in (*a1, *a2, *v_ab, *v_ac, dab, dbc, TINY)]
         sizes = [np.int32(s) for s in self.shape]
         blocks = (-(-width // BLOCK[0]), -(-height // BLOCK[1]))  # rounded up
-        self.kernel(blocks, BLOCK, (self.voxels, *sizes, E, np.int32(height), np.int32(width), *numbers))
+        self.kernel(blocks, BLOCK, (self.voxels, *sizes, E, np.int32(height), np.int32(width), *numbers, np.int32(smooth)))
         return E
 
-    def extract_slice(self, a1, a2, b, c):
+    def extract_slice(self, a1, a2, b, c, smooth=False):
         # Same as slicing.extract_slice: the image comes back as a NumPy array.
-        return cp.asnumpy(self.cut_on_gpu(a1, a2, b, c))
+        return cp.asnumpy(self.cut_on_gpu(a1, a2, b, c, smooth))

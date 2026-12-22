@@ -102,10 +102,49 @@ def four_points(points):
     return [points[0], points[2], points[1], points[3]]
 
 
-def extract_slice(volume, a1, a2, b, c):
+def read_nearest(volume, px, py, pz):
+    # Round to the nearest voxel; .5 always goes up.
+    # p >= 0 here, so cutting the decimals of p + 0.5 is the same as floor(p + 0.5).
+    ix = (px + 0.5).astype(np.intp)
+    iy = (py + 0.5).astype(np.intp)
+    iz = (pz + 0.5).astype(np.intp)
+
+    sx, sy, sz = volume.shape
+    if volume.flags.f_contiguous:
+        # The NRRD volume is stored with x first (index_order="F"): reading with one
+        # number per voxel, x + sx * (y + sy * z), is almost 2x faster than volume[ix, iy, iz].
+        return volume.ravel(order="F")[ix + sx * (iy + sy * iz)]
+    return volume[ix, iy, iz]
+
+
+def read_smooth(volume, px, py, pz):
+    # Trilinear interpolation: mixes the 8 voxels around each point. The closer a voxel
+    # is, the more it counts. All the points must be inside the volume.
+    ix, iy, iz = px.astype(np.intp), py.astype(np.intp), pz.astype(np.intp)  # px >= 0: cuts the decimals
+    fx, fy, fz = px - ix, py - iy, pz - iz  # position between the 2 voxels, from 0 to 1
+    # On the last voxel there is no next one: use the same twice (its weight is 0).
+    sx, sy, sz = volume.shape
+    jx, jy, jz = np.minimum(ix + 1, sx - 1), np.minimum(iy + 1, sy - 1), np.minimum(iz + 1, sz - 1)
+
+    def mix_x(y, z):
+        left = volume[ix, y, z].astype(float)
+        return left + fx * (volume[jx, y, z] - left)
+
+    # 8 voxels -> 4 values along x -> 2 values along y -> 1 value along z.
+    top, bottom = mix_x(iy, iz), mix_x(iy, jz)
+    top = top + fy * (mix_x(jy, iz) - top)
+    bottom = bottom + fy * (mix_x(jy, jz) - bottom)
+    values = top + fz * (bottom - top)
+    if np.issubdtype(volume.dtype, np.integer):
+        values = np.floor(values + 0.5)  # .5 goes up, like for the positions
+    return values.astype(volume.dtype)
+
+
+def extract_slice(volume, a1, a2, b, c, smooth=False):
     # Returns the 2D image extracted from the volume, with the professor's algorithm.
     # Same steps as the loop version (tests/slow_slicing.py), but NumPy computes
     # all the rows and all the pixels at once instead of one pixel at a time.
+    # smooth=True mixes the 8 voxels around each point instead of taking the nearest one.
     a1, a2, b, c, dab, dbc = check_shape(a1, a2, b, c)
 
     v_ab = (b - a1) / dab
@@ -141,19 +180,10 @@ def extract_slice(volume, a1, a2, b, c):
         read &= (pk >= 0) & (pk <= upper[k])
         p.append(pk)
 
-    # Round to the nearest voxel; .5 always goes up.
-    # p >= 0 here, so cutting the decimals of p + 0.5 is the same as floor(p + 0.5).
-    ix = (p[0][read] + 0.5).astype(np.intp)
-    iy = (p[1][read] + 0.5).astype(np.intp)
-    iz = (p[2][read] + 0.5).astype(np.intp)
-
-    sx, sy, sz = volume.shape
-    if volume.flags.f_contiguous:
-        # The NRRD volume is stored with x first (index_order="F"): reading with one
-        # number per voxel, x + sx * (y + sy * z), is almost 2x faster than volume[ix, iy, iz].
-        values = volume.ravel(order="F")[ix + sx * (iy + sy * iz)]
+    if smooth:
+        values = read_smooth(volume, p[0][read], p[1][read], p[2][read])
     else:
-        values = volume[ix, iy, iz]
+        values = read_nearest(volume, p[0][read], p[1][read], p[2][read])
 
     # Column of each point: the row is centered in the image.
     x = (((dbc / 2) - (d12 / 2))[:, None] + x1[None, :]).astype(np.intp)

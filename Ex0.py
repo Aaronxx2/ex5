@@ -58,16 +58,17 @@ def check_planes(planes):
     return sizes
 
 
-def make_cut(volume, first_points, gpu):
+def make_cut(volume, first_points, gpu, smooth):
     # Returns the function that cuts the volume: cut(a1, a2, b, c) -> image.
     if not gpu:
-        return lambda *points: extract_slice(volume, *points)
+        return lambda *points: extract_slice(volume, *points, smooth=smooth)
     try:
         from slicing_gpu import GpuVolume
     except ImportError:
         raise ValueError("--gpu needs CuPy: python -m pip install -r requirements-gpu.txt")
     start = time.perf_counter()
-    cut = GpuVolume(volume).extract_slice
+    on_card = GpuVolume(volume)
+    cut = lambda *points: on_card.extract_slice(*points, smooth=smooth)
     cut(*first_points)  # the first cut also compiles the kernel
     print(f"Graphics card ready in {time.perf_counter() - start:.2f} s (copy of the volume, kernel)")
     return cut
@@ -90,6 +91,7 @@ def main(argv=None):
     parser.add_argument("mp4_file", type=Path)
     parser.add_argument("--fps", type=int, default=10, help="frames per second of the video (default 10)")
     parser.add_argument("--gpu", action="store_true", help="compute the cuts on an NVIDIA graphics card (needs CuPy)")
+    parser.add_argument("--smooth", action="store_true", help="mix the 8 voxels around each point instead of taking the nearest one")
     args = parser.parse_args(argv)
 
     volume = load_volume(args.nrrd_file)
@@ -98,7 +100,7 @@ def main(argv=None):
 
     # Check every plane before writing anything, and get the size of each image.
     sizes = check_planes(planes)
-    cut = make_cut(volume, four_points(planes[0][1]), args.gpu)
+    cut = make_cut(volume, four_points(planes[0][1]), args.gpu, args.smooth)
 
     # Same gray scale for every frame: 0 is black and the max of the volume is white.
     # So the same value always has the same brightness in the whole video.
