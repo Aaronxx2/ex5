@@ -118,6 +118,22 @@ In the viewer (cut, 2D image and 3D view, one run of 90 images, 40 or 20 on the 
 
 This is where the card changes something for the user: the image follows the mouse. On the card the cut takes about 1 ms, the rest of the time is the display.
 
+### On a real 500³ volume: the croissant
+
+`benchmark.py` uses random bytes. This is the whole program on `croissant.nrrd` (DATASET.md), 100 planes per CSV made by `make_planes.py`, one run each, same computer. Cuts per second printed by `Ex0.py`:
+
+| Planes | NumPy | CUDA | NumPy, smooth | CUDA, smooth |
+|---|---|---|---|---|
+| Turning | 42.5 | 995 | 9.4 | 1 052 |
+| Random | 151 | 1 577 | 62.3 | 1 702 |
+
+- The videos of the processor and of the card are identical, byte for byte, in the 4 cases.
+- On the card this is slower than in `benchmark.py` (about 2 800 for the turning planes): here each cut is followed by the writing of a video image, there the cuts follow each other.
+- For the whole program, the turning planes take 4.4 s on the processor and 3.1 s on the card, and 12.8 s and 2.5 s with the smooth cut. Reading the file and writing the video take most of the rest.
+- In the viewer: 61 images per second on the card (smooth), 23 on the processor (nearest), 10 on the processor (smooth).
+
+![The viewer on the croissant](images/viewer_croissant.png)
+
 ## What we learned
 
 - The first version was correct but 30 times too slow. The same steps on whole arrays were enough, without changing the algorithm.

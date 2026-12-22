@@ -17,6 +17,18 @@ It is not in the repository (`.gitignore` has `*.nrrd`): it is big and it is not
 
 The exercise asks for unsigned integers. MRHead is signed, but all its values are positive, and the program reads it like any other integer type.
 
+### Croissant (from the course folder)
+
+| | |
+|---|---|
+| File | `croissant.nrrd`, 63 MB |
+| Download | [course folder](https://drive.google.com/file/d/1vQ5b3RuFJ56JXX5Aa9XzCfd1PWwq2V8e/view), put it in the project folder |
+| Size | 500 × 500 × 500 voxels |
+| Type | unsigned 8-bit integers, values 0 to 255 |
+| Voxel size | 0.37 × 0.37 × 0.37 mm |
+
+A real volume of the size of the speed requirement. Like MRHead, it is not in the repository.
+
 ### Test volumes
 
 The tests build their own small volumes, in memory or as real NRRD files in a temporary folder. We know exactly what is inside, so we know the right answer.

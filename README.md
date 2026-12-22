@@ -53,6 +53,10 @@ python viewer.py MRHead_1.nrrd
 
 It uses the NVIDIA card when there is one, and the processor otherwise (`--cpu` forces the processor).
 
+On a 500³ volume, the croissant of the course, it shows 61 images per second on the card:
+
+![The viewer on the croissant](docs/images/viewer_croissant.png)
+
 ## Movements without the window
 
 Angles are in degrees, distances in mm, the pivot in voxels:
