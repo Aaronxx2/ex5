@@ -18,7 +18,8 @@ In matala 5 the volume can be explored live: click on a point, turn the plane ar
 | Angles and distances | in voxels | in real millimeters, even when the voxels are not cubes |
 | Seeing the result | open the video at the end | a window with the live cut and its place in 3D |
 | Wrong planes | one wrong plane stopped the whole program; bases that are not parallel, or crossed sides, gave a wrong image | an error frame with the row and the reason, and the other planes are cut |
-| Tests | 113 | 233 |
+| Choosing the version | only NumPy | `Ex0.py` and the viewer take the fastest one by themselves |
+| Tests | 113 | 243 |
 
 **Speed.** Numba is the fastest on small volumes, the card on big ones:
 
@@ -49,6 +50,7 @@ python viewer.py MRHead_1.nrrd
 - **Plane**: click on the image to choose the pivot, then turn the plane with the sliders. The 3D view shows where it is. The mouse wheel zooms.
 - **Turn / Sweep**: turns around the pivot from one angle to another, or moves straight through the volume.
 - **Key planes**: add a few planes, and the program makes a smooth movement between them.
+- **Import CSV** opens a list of planes made for `Ex0.py`: the same frames as its video, with the error frames, and the place of each shape in 3D. **Save MP4** then writes exactly the video of `Ex0.py`. A CSV can also be dropped on the window.
 - **Save CSV** writes the planes for `Ex0.py`, **Save MP4** writes the video. Space starts and stops the movement.
 
 It uses the NVIDIA card when there is one, else all the cores of the processor with Numba, else NumPy (`--cpu`: do not use the card). The bottom of the window shows which one.
@@ -56,6 +58,10 @@ It uses the NVIDIA card when there is one, else all the cores of the processor w
 On a 500³ volume, the croissant of the course, it shows 74 images per second on the card, and 70 with Numba (10 with NumPy only):
 
 ![The viewer on the croissant](docs/images/viewer_croissant.png)
+
+The CSV of the professor's example, opened with **Import CSV**:
+
+![The second plane of the professor's example in the viewer](docs/images/viewer_csv.png)
 
 ## Movements without the window
 
@@ -74,8 +80,10 @@ The key planes are a CSV of planes in the format below, one row per key plane. T
 ```powershell
 python -m pip install -r requirements.txt
 python Ex0.py MRHead_1.nrrd planes_100.csv demo.mp4
-python Ex0.py MRHead_1.nrrd planes_100.csv demo.mp4 --gpu --smooth   # new: on the card, smooth (or --numba: all the cores)
+python Ex0.py MRHead_1.nrrd planes_100.csv demo.mp4 --smooth   # new: smooth
 ```
+
+The program takes the fastest version by itself: NumPy for a small job, else the NVIDIA card, else Numba. It prints which one. `--gpu`, `--numba` or `--numpy` forces one; the video is the same.
 
 A plane is given by 3 points (an isosceles triangle) or 4 points (an isosceles trapezoid). The cut follows the professor's algorithm: two points go down the two sides of the shape, and each row of the image is read between them.
 
@@ -126,27 +134,29 @@ flowchart TD
         make["<b>make_planes.py</b><br/>simple lists of planes"]
     end
     subgraph core["Core: the algorithm"]
+        versions["<b>versions.py</b><br/>chooses the fastest version"]
         slicing["<b>slicing.py</b><br/>checks of the shape, cut with NumPy"]
         numba["<b>slicing_numba.py</b><br/>same cut on all the cores (optional)"]
         gpu["<b>slicing_gpu.py</b><br/>same cut with CUDA (optional)"]
     end
     viewer -->|"turns, sweeps, paths"| trajectory
-    viewer -->|"reads volume, writes video"| ex0
-    viewer --> gpu
-    viewer --> numba
-    viewer --> slicing
+    viewer -->|"reads volume and CSV, writes video"| ex0
+    viewer --> versions
+    viewer -->|"checks"| slicing
     trajectory -->|"reads CSV"| ex0
     trajectory -->|"writes CSV"| make
     viewer -->|"writes CSV"| make
-    ex0 --> gpu
-    ex0 --> numba
-    ex0 --> slicing
+    ex0 --> versions
+    ex0 -->|"checks"| slicing
+    versions --> gpu
+    versions --> numba
+    versions --> slicing
     gpu -->|"same checks"| slicing
     numba -->|"same checks"| slicing
 ```
 
 - **The core does not know the programs.** `slicing.py` only gets a NumPy array and points: no file, no window. So it can be tested alone, and a faster version can replace it without changing anything else.
-- **The fast versions are optional.** They are imported only when they are needed, and they use the checks of `slicing.py`, so the three versions refuse the same planes. `NumbaVolume` and `GpuVolume` are used in the same way: `extract_slice(a1, a2, b, c, smooth)`.
+- **The fast versions are optional.** `versions.py` imports them only when they are needed, and takes the next one when one is missing. They use the checks of `slicing.py`, so the three versions refuse the same planes. `NumbaVolume` and `GpuVolume` are used in the same way: `extract_slice(a1, a2, b, c, smooth)`.
 - `tests/`, `benchmark.py` and `make_demo.py` are around this: they use these files, and no file uses them.
 
 ### The way of one plane, from the CSV to the video
@@ -167,20 +177,21 @@ flowchart LR
 | File | Main functions and classes |
 |---|---|
 | `slicing.py` | `check_shape`: is it a valid triangle or trapezoid? `extract_slice`: the cut. `read_nearest`, `read_smooth`: the value at a position |
+| `versions.py` | `open_fastest`: the card, else Numba, else NumPy. `open_version`: the one the user asked. `numpy_is_enough`: is the job small? |
 | `slicing_numba.py` | `fill_image`: the loop over the pixels, compiled by Numba. `NumbaVolume`: a volume ready for it |
 | `slicing_gpu.py` | `KERNEL`: the cut in CUDA C, one thread per row to find the rows, then one thread per pixel. `GpuVolume`: a volume copied to the card, with the same `extract_slice` |
-| `Ex0.py` | `load_volume`, `read_rows`: the files. `to_frame`, `error_frame`: an image of the video. `save_video`: the MP4. `main`: all the steps in order |
+| `Ex0.py` | `load_volume`, `read_rows`: the files. `check_rows`: the errors of each row. `make_frame`: an image of the video, or its error. `save_video`: the MP4. `main`: all the steps in order |
 | `trajectory.py` | `View`: a plane as a center, a direction and a size in mm. `turn_around`, `sweep`, `path`: lists of views. `corners`: a view as the 4 points of a CSV row |
 | `make_planes.py` | `rotating_planes`, `random_planes`: lists of planes. `write_planes`: the CSV |
-| `viewer.py` | `Viewer`: the window. `Scene3D`: the 3D view. `Number`: a slider with a number box. `open_on_best_device`: the card, else Numba, else NumPy |
+| `viewer.py` | `Viewer`: the window. `Scene3D`: the 3D view. `Number`: a slider with a number box. `view_place`, `row_place`: where a cut is in 3D |
 | `benchmark.py` | cuts per second with NumPy, Numba and CUDA |
 | `make_demo.py` | makes the pictures and the video of "What is new" (needs matplotlib) |
 
 ```
 ex5/
-├── slicing.py  slicing_numba.py  slicing_gpu.py        the core
-├── Ex0.py  viewer.py  trajectory.py  make_planes.py    the programs
-├── benchmark.py  make_demo.py                          speed, pictures
+├── slicing.py  slicing_numba.py  slicing_gpu.py  versions.py    the core
+├── Ex0.py  viewer.py  trajectory.py  make_planes.py             the programs
+├── benchmark.py  make_demo.py                                   speed, pictures
 ├── tests/            the tests, and slow_slicing.py: the first loop version, kept as a reference
 ├── docs/             design, data, tests, experiment
 ├── demo/             the videos
@@ -198,7 +209,7 @@ ex5/
 
 ## Testing
 
-`python -m pytest` runs the 233 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba and the 10 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 243 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba and the 15 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 

@@ -39,7 +39,7 @@ Coordinates are voxel indices, not millimeters. Points may be outside the volume
 
 Actor: the user.
 
-1. The user runs `python Ex0.py file.nrrd file.csv file.mp4`.
+1. The user runs `python Ex0.py file.nrrd file.csv file.mp4`, or opens the CSV in the viewer and saves the MP4.
 2. The system reads the volume and the CSV, and checks every shape.
 3. The system computes the cut of each shape, in the CSV order.
 4. The system writes the video, one frame per row, and prints the number of frames and the speed of the cuts.
@@ -71,6 +71,8 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | FR-15 | The viewer shall show the cut live with its real proportions and its place in 3D, let the user choose the pivot with a click, and save the movement as CSV (FR-8) and MP4. | My choice |
 | FR-16 | Without an NVIDIA card, everything except FR-11 shall work on the processor. | My choice |
 | FR-17 | When asked, the system shall compute the cuts on all the cores of the processor, with exactly the same images as FR-4. | My choice |
+| FR-18 | When the user does not choose, the system shall take NumPy for a small job, else the card, else Numba, and print which one. A version that is missing or fails to start shall be replaced by the next one; a version asked by the user shall not. | My choice |
+| FR-19 | The viewer shall open a CSV of planes, show the frame of each row and its place in 3D, and save the same video as `Ex0.py`. | My choice |
 
 ### Errors
 
@@ -110,6 +112,8 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | FR-15 | `test_viewer.py` (all), and by using it |
 | FR-16 | `test_viewer.py` runs on the processor, `test_without_card_and_numba_the_viewer_uses_numpy` |
 | FR-17 | `test_numba.py` (all) |
+| FR-18 | `test_versions.py` (all) |
+| FR-19 | `test_viewer.py::test_imported_csv_gives_the_same_video_as_ex0`, `test_imported_csv_on_the_screen_and_back`, `test_a_wrong_csv_changes_nothing`, `test_csv_shape_is_at_the_right_place_in_3d` |
 | ER-1 | `test_ex0.py::test_missing_file_gives_an_error` |
 | ER-2, ER-3 | `test_ex0.py::test_bad_planes_get_an_error_frame_and_the_others_are_cut`, `test_only_bad_planes_still_make_a_video`, `test_professor_example` |
 | ER-2 | `test_bad_input.py::test_bad_rows_give_the_row_number`, `test_nan_and_inf_are_rejected`, `test_empty_csv` |

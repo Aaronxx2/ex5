@@ -154,6 +154,14 @@ This is where Numba and the card change something for the user: the image follow
 - Numba and CUDA are slower here than in `benchmark.py` (2 058 and 4 858 for the turning planes): here each cut is followed by the writing of a video image, there the cuts follow each other.
 - For the whole program, the turning planes take 4.4 s with NumPy, 2.7 s with Numba and 2.5 s with CUDA, and 12.8 s, 2.6 s and 2.4 s with the smooth cut. Reading the file and writing the video take most of the rest.
 
+The automatic choice, whole program (median of 3 runs for the first three columns, one run for the last):
+
+| Job | NumPy | Numba | CUDA | Automatic |
+|---|---|---|---|---|
+| MRHead, `planes_100.csv` | 1.09 s | 1.55 s | 1.52 s | 1.11 s (NumPy) |
+| Croissant, random | 2.04 s | 2.26 s | 2.28 s | 2.03 s (NumPy) |
+| Croissant, turning | 3.77 s | 2.60 s | 2.54 s | 2.63 s (CUDA) |
+
 ![The viewer on the croissant](images/viewer_croissant.png)
 
 ## What we learned

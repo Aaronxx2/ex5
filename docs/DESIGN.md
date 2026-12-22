@@ -8,7 +8,8 @@ This document explains how a cut is computed, and every choice we had to make be
 Ex0.py
   load_volume()   NRRD file -> 3D array M[x][y][z]
   read_rows()     CSV file  -> list of (row number, 3 or 4 points, error)
-  check_shape()   for every row, before writing anything      (slicing.py)
+  check_rows()    check_shape() for every row, before writing anything
+  open_fastest()  chooses NumPy, Numba or CUDA                (versions.py)
   extract_slice() for every row: the image E                  (slicing.py)
   to_frame()      E -> gray levels 0..255, centered in a fixed size frame
   error_frame()   for a plane that is not valid: the row number and the reason
@@ -128,6 +129,10 @@ Memory: three `height × width` arrays of float64. For the biggest cut of a 500�
 - Why not Rust or C++: about the same idea, but the user would need a compiler or a file made for their system. Numba is one `pip install`.
 - Why not only threads with NumPy: in our test it gave 2.4 times on big cuts, and was slower than NumPy alone on small ones.
 
+### Which one is used
+
+Numba and CUDA need about 0.8 s to start, so on a small job NumPy finishes first. `Ex0.py` knows the size of every image before the first cut: it estimates the time of NumPy from the number of pixels (15 million per second, 3.5 million for the smooth cut, measured on the croissant). Under 1 s it keeps NumPy. Else it takes the card, or Numba when there is no card. A slower computer makes the estimate too short, but then we only lose the gain of a few seconds. The viewer always takes the fastest, because it cuts again at each move of the mouse.
+
 ### CUDA, on an NVIDIA card
 
 `slicing_gpu.py` contains two kernels in C: the loop version without its two loops.
@@ -150,7 +155,7 @@ Two threads never write the same place, so they do not have to wait for each oth
 - **Everything is in mm.** In MRHead a voxel is 1 × 1 × 1.3 mm. A plane at 45° in the head is at about 52° when it is counted in voxels. So the turns are computed in mm, and only the 4 corners are changed to voxel indices at the end. A rectangle in mm becomes a parallelogram in voxels: its opposite sides are still equal, so the professor's algorithm accepts it.
 - **Turn**: the matrix is multiplied by a rotation around the axis (Rodrigues' formula). The center does not move, so every plane goes through the pivot.
 - **Path**: between two key planes, there is always one axis and one angle that go from the first direction to the second. The plane turns around this axis little by little, with `t²(3 - 2t)` to start and stop slowly.
-- The pixels of a cut are 1 voxel wide, not 1 mm. The viewer and its videos stretch the image to the real proportions; `Ex0.py` does not, it keeps the pixels of the professor's algorithm.
+- The pixels of a cut are 1 voxel wide, not 1 mm. The viewer and its videos stretch the image to the real proportions; `Ex0.py` does not, it keeps the pixels of the professor's algorithm. A CSV opened in the viewer is shown like in `Ex0.py`, because the code is the same (`make_frame`).
 
 ## 10. Ideas we did not keep
 

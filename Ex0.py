@@ -4,6 +4,7 @@ import os
 import sys
 import textwrap
 import time
+from collections import namedtuple
 from itertools import zip_longest
 from pathlib import Path
 
@@ -12,11 +13,14 @@ import nrrd
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from slicing import check_shape, extract_slice, four_points, image_size
+from slicing import check_shape, four_points, image_size
+from versions import numpy_is_enough, open_fastest, open_version
 
 COUNT_COLUMN = "Number of Points (3 or 4)"
 # Smallest frame when there is an error to write in it (height, width).
 ERROR_SIZE = (240, 320)
+# A checked row of the CSV: line in the file, 3 or 4 points, and why it is not valid (or None).
+Row = namedtuple("Row", "number points error")
 
 
 def load_volume(nrrd_path):
@@ -108,24 +112,42 @@ def check_planes(planes):
     return sizes
 
 
-def make_cut(volume, first_points, version, smooth):
-    # Returns the function that cuts the volume: cut(a1, a2, b, c) -> image.
-    # version: "numpy", "numba" or "gpu". They all give the same images.
-    if version == "numpy":
-        return lambda *points: extract_slice(volume, *points, smooth=smooth)
-    try:
-        if version == "gpu":
-            from slicing_gpu import GpuVolume as FastVolume
-        else:
-            from slicing_numba import NumbaVolume as FastVolume
-    except ImportError:
-        raise ValueError(f"--{version} needs more packages: python -m pip install -r requirements-{version}.txt")
-    start = time.perf_counter()
-    fast = FastVolume(volume)
-    cut = lambda *points: fast.extract_slice(*points, smooth=smooth)
-    cut(*first_points)  # the first cut also compiles the code
-    print(f"{'Graphics card' if version == 'gpu' else 'Numba'} ready in {time.perf_counter() - start:.2f} s")
-    return cut
+def check_rows(rows):
+    # rows: the list of read_rows. Returns (rows, sizes): the rows as Row, with an error also
+    # when the shape is not valid, and the (height, width) of each valid image.
+    checked, sizes = [], []
+    for number, points, error in rows:
+        if not error:
+            try:
+                sizes.append(plane_size(points))
+            except ValueError as shape_error:
+                error = str(shape_error)
+        checked.append(Row(number, points, error))
+    return checked, sizes
+
+
+def frame_size(rows, sizes):
+    # All frames of a video must have the same size: take the biggest image,
+    # the smaller ones are put in the middle on a black background.
+    # Multiple of 16 because video encoders work with blocks of 16 pixels.
+    if any(row.error for row in rows):
+        sizes = sizes + [ERROR_SIZE]
+    return tuple(int(np.ceil(max(size[i] for size in sizes) / 16)) * 16 for i in (0, 1))
+
+
+def gray_scale(volume):
+    # Same gray scale for every frame: 0 is black and the max of the volume is white.
+    # So the same value always has the same brightness in the whole video.
+    low = min(0, float(volume.min()))
+    high = float(volume.max())
+    return low, high if high > low else low + 1
+
+
+def make_frame(row, cut, low, high, frame_height, frame_width):
+    # The frame of a CSV row. cut: the function that cuts the volume, cut(a1, a2, b, c) -> image.
+    if row.error:
+        return error_frame(row.number, row.error, frame_height, frame_width)
+    return to_frame(cut(*four_points(row.points)), low, high, frame_height, frame_width)
 
 
 def to_frame(image, low, high, frame_height, frame_width):
@@ -175,10 +197,12 @@ def main(argv=None):
     parser.add_argument("mp4_file", type=Path)
     parser.add_argument("--fps", type=int, default=10, help="frames per second of the video (default 10)")
     fast = parser.add_mutually_exclusive_group()
-    fast.add_argument("--gpu", dest="version", action="store_const", const="gpu", default="numpy",
+    fast.add_argument("--gpu", dest="version", action="store_const", const="gpu", default="auto",
                       help="compute the cuts on an NVIDIA graphics card (needs CuPy)")
     fast.add_argument("--numba", dest="version", action="store_const", const="numba",
                       help="compute the cuts on all the cores of the processor (needs Numba)")
+    fast.add_argument("--numpy", dest="version", action="store_const", const="numpy",
+                      help="compute the cuts with NumPy only. Without --gpu, --numba or --numpy, the program chooses the fastest")
     parser.add_argument("--smooth", action="store_true", help="mix the 8 voxels around each point instead of taking the nearest one")
     args = parser.parse_args(argv)
 
@@ -187,53 +211,38 @@ def main(argv=None):
 
     # Check every plane before writing anything, and get the size of each image.
     # A plane that is not valid does not stop the program: it gets an error frame.
-    rows, sizes = [], []
-    for row_number, points, error in read_rows(args.csv_file):
-        if not error:
-            try:
-                sizes.append(plane_size(points))
-            except ValueError as shape_error:
-                error = str(shape_error)
-        if error:
-            print(f"Warning: CSV row {row_number}: {error}", file=sys.stderr)
-        rows.append((row_number, points, error))
+    rows, sizes = check_rows(read_rows(args.csv_file))
+    for row in rows:
+        if row.error:
+            print(f"Warning: CSV row {row.number}: {row.error}", file=sys.stderr)
 
-    valid = [points for row_number, points, error in rows if not error]
-    if len(valid) < len(rows):
-        sizes.append(ERROR_SIZE)
-    cut = make_cut(volume, four_points(valid[0]), args.version, args.smooth) if valid else None
-
-    # Same gray scale for every frame: 0 is black and the max of the volume is white.
-    # So the same value always has the same brightness in the whole video.
-    low = min(0, float(volume.min()))
-    high = float(volume.max())
-    if high <= low:
-        high = low + 1
-
-    # All frames of a video must have the same size: take the biggest image,
-    # the smaller ones are put in the middle on a black background.
-    # Multiple of 16 because video encoders work with blocks of 16 pixels.
-    frame_height = int(np.ceil(max(h for h, w in sizes) / 16)) * 16
-    frame_width = int(np.ceil(max(w for h, w in sizes) / 16)) * 16
+    start = time.perf_counter()
+    if args.version != "auto":
+        try:
+            cutter, name = open_version(volume, args.version)
+        except ValueError as error:
+            raise ValueError(f"--{args.version}: {error}")
+    elif numpy_is_enough(sum(height * width for height, width in sizes), args.smooth):
+        cutter, name = open_version(volume, "numpy")
+    else:
+        cutter, name = open_fastest(volume)
+    print(f"Cuts with: {name} (ready in {time.perf_counter() - start:.2f} s)")
 
     cut_time = 0  # time spent computing the cuts only, without the video
 
-    def frames():
+    def cut(*points):
         nonlocal cut_time
-        for row_number, points, error in rows:
-            if error:
-                yield error_frame(row_number, error, frame_height, frame_width)
-                continue
-            start = time.perf_counter()
-            image = cut(*four_points(points))
-            cut_time += time.perf_counter() - start
-            yield to_frame(image, low, high, frame_height, frame_width)
+        start = time.perf_counter()
+        image = cutter.extract_slice(*points, smooth=args.smooth)
+        cut_time += time.perf_counter() - start
+        return image
 
-    save_video(args.mp4_file, frames(), args.fps)
+    scale, size = gray_scale(volume), frame_size(rows, sizes)
+    save_video(args.mp4_file, (make_frame(row, cut, *scale, *size) for row in rows), args.fps)
     print(f"Saved video: {args.mp4_file.resolve()} ({len(rows)} frames)")
-    if len(valid) < len(rows):
-        print(f"{len(rows) - len(valid)} of the {len(rows)} planes are not valid: their frames show the error.")
-    speed = len(valid) / cut_time if cut_time > 0 else float("inf")
+    if len(sizes) < len(rows):
+        print(f"{len(rows) - len(sizes)} of the {len(rows)} planes are not valid: their frames show the error.")
+    speed = len(sizes) / cut_time if cut_time > 0 else float("inf")
     print(f"Cuts computed in {cut_time:.2f} s: {speed:.1f} cuts per second (video writing not counted)")
 
 

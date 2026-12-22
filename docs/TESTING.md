@@ -95,7 +95,8 @@ Bugs found by the tests in the real code:
 | `test_smooth.py` (4 tests) | volume that grows regularly, points on the voxels, random volumes | the exact value between the voxels, same as nearest on the voxels, never outside the range | FR-12 |
 | `test_trajectory.py` (12 tests) | turns, sweeps and paths in voxels of 1 × 1 × 1.3 mm, a ball of 12 mm | exact angles and distances in mm, planes through the pivot, the disk keeps its area at every angle | FR-13, FR-14 |
 | `test_numba.py` (9 tests, skipped without Numba) | 9 voxel types with negative values, biggest value of 32 bits, random and turning planes, nearest and smooth, 1 core, the same video with `--numba` | exactly the images of `slicing.py` | FR-17 |
-| `test_viewer.py` (8 tests, without a screen) | click on the only bright voxel, turn, path, CSV, MP4 | this voxel becomes the pivot, the files contain the movement | FR-15 |
+| `test_versions.py` (5 tests) | small and big jobs, a card that fails, a missing version that the user asked | NumPy for the small job, else the fastest; the next version after a failure; an error when it was asked | FR-18 |
+| `test_viewer.py` (12 tests, without a screen) | click on the only bright voxel, turn, path, CSV, MP4; a CSV with 3 good shapes and a wrong one; 30 random shapes in 3D | this voxel becomes the pivot, the files contain the movement; the video is the one of `Ex0.py`, byte for byte; each pixel is at its place, within one voxel | FR-15, FR-19 |
 
 ## Not tested automatically
 

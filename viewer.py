@@ -1,10 +1,11 @@
 # The viewer: cuts a volume live, prepares movements and saves them as CSV or MP4.
+# It also opens a CSV of planes, and shows and saves the same video as Ex0.py.
 # Needs: python -m pip install -r requirements-gui.txt (and requirements-gpu.txt for the card)
 #
 #   python viewer.py MRHead_1.nrrd
 #
 # This file only contains the window. The planes and the movements come from trajectory.py,
-# the cuts from slicing_gpu.py (NVIDIA card), slicing_numba.py (all the cores) or slicing.py.
+# the frames of a CSV from Ex0.py, and the cuts from the fastest version (versions.py).
 
 import argparse
 import sys
@@ -22,47 +23,16 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
                                QMessageBox, QProgressDialog, QPushButton, QSlider, QSpinBox, QSplitter,
                                QTabWidget, QVBoxLayout, QWidget)
 
-from Ex0 import load_volume, save_video
+from Ex0 import Row, check_rows, frame_size, gray_scale, load_volume, make_frame, plane_size, read_rows, save_video
 from make_planes import write_planes
-from slicing import check_shape, extract_slice, four_points
+from slicing import check_shape, four_points
 from trajectory import View, corners, full_size, path, read_spacing, start_turn, sweep, turn_around
+from versions import open_fastest
 
 ACCENT = "#ffb454"
 
 
 # ---- Without the window: also used by the tests ----
-
-class NumpyVolume:
-    # Same use as GpuVolume and NumbaVolume, with only NumPy: slower, but it always works.
-    def __init__(self, volume):
-        self.volume = volume
-
-    def extract_slice(self, *points, smooth=False):
-        return extract_slice(self.volume, *points, smooth=smooth)
-
-
-def on_card(volume):
-    from slicing_gpu import GpuVolume, card_name
-    return GpuVolume(volume), card_name()
-
-
-def on_all_cores(volume):
-    from slicing_numba import NumbaVolume, device_name
-    return NumbaVolume(volume), device_name()
-
-
-def open_on_best_device(volume, cpu=False):
-    # Returns (volume ready to cut, name of the device): the NVIDIA card, else Numba, else NumPy.
-    for name, open_volume in [("The graphics card", on_card), ("Numba", on_all_cores)][1 if cpu else 0:]:
-        try:
-            cutter, device = open_volume(volume)
-            cutter.extract_slice([0, 0, 0], [0, 1, 0], [1, 0, 0], [1, 1, 0])  # compiles the code
-            return cutter, device
-        except Exception as error:
-            # Package not installed, no card, not enough memory, type of voxel not supported...
-            print(f"{name} is not used: {error}", file=sys.stderr)
-    return NumpyVolume(volume), "NumPy"
-
 
 def gray_limits(volume):
     # Black and white levels that show the inside well: a few very bright voxels must not
@@ -96,6 +66,28 @@ def to_square(image, view, spacing, pixels):
     rows = np.clip(np.round(position / height - 1), 0, image.shape[0] - 1).astype(int)  # row y is at y + 1
     cols = np.clip(np.round(position / width), 0, image.shape[1] - 1).astype(int)
     return image[np.ix_(rows, cols)]
+
+
+def view_place(view, spacing, middle):
+    # Where the image of a view is in the 3D scene, in mm from the middle of the volume:
+    # (corner, step of a column, step of a row, border).
+    width, height = pixel_size(view, spacing)
+    right, down = view.turn[:, 0], view.turn[:, 1]
+    corner = (view.center - middle) * spacing - (right + down) * view.size / 2
+    side_u, side_v = right * view.size, down * view.size
+    return corner, right * width, down * height, np.array([corner, corner + side_u, corner + side_u + side_v, corner + side_v])
+
+
+def row_place(points, spacing, middle):
+    # The same for a shape of a CSV. In the image the rows are centered (slicing.py), so when
+    # the shape leans, going down one row is not exactly going down its side.
+    a1, a2, b, c, dab, dbc = check_shape(*four_points(points))
+    along = (c - b) / dbc  # one step on a row
+    small = np.linalg.norm(a2 - a1)
+    down = (b - a1) / dab + along * (dbc - small) / dab / 2  # rows get longer on both sides
+    corner = a1 + down - along * (dbc - small) / 2  # pixel (0, 0): the first row is at one step
+    border = (np.array([a1, a2, c, b]) - middle) * spacing
+    return (corner - middle) * spacing, along * spacing, down * spacing, border
 
 
 def surface_points(volume, level, count=9000):
@@ -202,21 +194,24 @@ class Scene3D(gl.GLViewWidget):
         item.setTransform(self.world)
         self.addItem(item)
 
-    def show_plane(self, view, image, size):
+    def show_plane(self, image, corner, right, down, border):
+        # image: gray levels. The rest is given by view_place or row_place.
         # This view is small: 1 pixel out of 2 or 3 is enough for a big image.
         jump = max(1, round(max(image.shape) / 400))
-        image, size = image[::jump, ::jump], (size[0] * jump, size[1] * jump)
+        image, right, down = image[::jump, ::jump], right * jump, down * jump
         rgba = np.empty((image.shape[1], image.shape[0], 4), dtype=np.ubyte)  # x first
         rgba[..., :3] = image.T[..., None]
         rgba[..., 3] = np.where(image.T > 0, 255, 25)  # the black part lets see behind
         self.plane.setData(rgba)
-        right, down = view.turn[:, 0], view.turn[:, 1]
-        corner = (view.center - self.middle) * self.spacing - (right + down) * view.size / 2
-        columns = [right * size[0], down * size[1], view.turn[:, 2], corner]
+        columns = [right, down, np.cross(right, down), corner]
         place = QMatrix4x4(*[float(columns[j][i]) for i in range(3) for j in range(4)], 0, 0, 0, 1)
         self.plane.setTransform(self.world * place)
-        side_u, side_v = right * view.size, down * view.size
-        self.border.setData(pos=np.array([corner, corner + side_u, corner + side_u + side_v, corner + side_v, corner]))
+        self.border.setData(pos=np.array([*border, border[0]]))
+        self.set_plane_visible(True)
+
+    def set_plane_visible(self, visible):
+        self.plane.setVisible(visible)
+        self.border.setVisible(visible)
 
 
 class Viewer(QMainWindow):
@@ -224,7 +219,9 @@ class Viewer(QMainWindow):
         super().__init__()
         self.cpu = cpu
         self.cutter = None  # no volume yet
-        self.views = []  # the movement, one view per image
+        self.view = None  # what is on the screen: a View, or a Row of a CSV
+        self.views = []  # the movement, one view (or row) per image
+        self.from_csv = False
         self.keys = []
         self.setWindowTitle("Volume cutter")
         self.resize(1360, 860)
@@ -273,7 +270,9 @@ class Viewer(QMainWindow):
             return item
 
         action("Open volume", "Ctrl+O", self.ask_volume, on=True)
-        self.save_actions = [action("Save CSV", "Ctrl+S", self.ask_csv), action("Save MP4", "Ctrl+M", self.ask_mp4)]
+        self.import_action = action("Import CSV", "Ctrl+I", self.ask_import)
+        self.csv_action = action("Save CSV", "Ctrl+S", self.ask_csv)
+        self.mp4_action = action("Save MP4", "Ctrl+M", self.ask_mp4)
 
     def make_image_panel(self):
         self.picture = pg.GraphicsLayoutWidget()
@@ -388,11 +387,11 @@ class Viewer(QMainWindow):
         note.setWordWrap(True)
         self.key_list = QListWidget()
         self.key_list.itemClicked.connect(lambda item: self.show_view(self.keys[self.key_list.row(item)]))
-        add, remove = QPushButton("Add this plane"), QPushButton("Remove")
-        add.clicked.connect(self.add_key)
+        self.add_button, remove = QPushButton("Add this plane"), QPushButton("Remove")
+        self.add_button.clicked.connect(self.add_key)
         remove.clicked.connect(self.remove_key)
         buttons = QHBoxLayout()
-        buttons.addWidget(add)
+        buttons.addWidget(self.add_button)
         buttons.addWidget(remove)
         self.between = QSpinBox(minimum=1, maximum=1000, value=40)
         self.make_path_button = QPushButton("Make the path")
@@ -421,12 +420,13 @@ class Viewer(QMainWindow):
         try:
             volume = load_volume(nrrd_path)
             spacing = read_spacing(nrrd_path)
-            cutter, device = open_on_best_device(volume, self.cpu)
+            cutter, device = open_fastest(volume, self.cpu)
             low, high = gray_limits(volume)
             self.scene.set_volume(volume, spacing, low + 0.15 * (high - low))
         finally:
             QApplication.restoreOverrideCursor()
         self.cutter, self.device, self.spacing, self.name = cutter, device, spacing, Path(nrrd_path).stem
+        self.shape, self.scale = volume.shape, gray_scale(volume)
         self.set_views([])
         self.keys.clear()
         self.show_keys()
@@ -444,29 +444,53 @@ class Viewer(QMainWindow):
         self.smooth.blockSignals(False)
 
         self.body.setEnabled(True)
-        for action in self.save_actions:
+        for action in (self.import_action, self.csv_action, self.mp4_action):
             action.setEnabled(True)
         size = " x ".join(str(s) for s in volume.shape)
         voxel = " x ".join(f"{s:.3g}" for s in spacing)
         self.message.setText(f"{Path(nrrd_path).name}   {size} voxels of {voxel} mm, {volume.dtype}")
         self.setWindowTitle(f"{Path(nrrd_path).name} - Volume cutter")
         self.reset_direction()
-        # The corners of the plane are outside the volume: no need to see them.
-        side = 0.75 * diagonal
-        self.area.setRange(QRectF(-side / 2, -side / 2, side, side), padding=0)
+        self.fit_image()
 
     def ask_volume(self):
         name, _ = QFileDialog.getOpenFileName(self, "Open a volume", "", "Volumes (*.nrrd)")
         if name:
             self.open_volume(Path(name))
 
+    # -- Opening a CSV of planes: same frames as Ex0.py
+
+    def ask_import(self):
+        name, _ = QFileDialog.getOpenFileName(self, "Open a CSV of planes", "", "Planes (*.csv)")
+        if name:
+            self.import_csv(Path(name))
+
+    def import_csv(self, csv_path):
+        if self.cutter is None:
+            raise ValueError("Open a volume first, then the CSV of planes.")
+        rows, sizes = check_rows(read_rows(csv_path))
+        self.frame_size = frame_size(rows, sizes)
+        self.fps.setValue(10)  # like Ex0.py
+        self.set_views(rows)
+        self.fit_image()
+        self.csv_action.setEnabled(False)  # it would be the same file
+        text = f"{csv_path.name}: {len(rows)} planes"
+        if len(sizes) < len(rows):
+            text += f", {len(rows) - len(sizes)} not valid (their image shows the error)"
+        self.message.setText(text)
+
     def dragEnterEvent(self, event):
-        if any(url.toLocalFile().lower().endswith(".nrrd") for url in event.mimeData().urls()):
+        if any(url.toLocalFile().lower().endswith((".nrrd", ".csv")) for url in event.mimeData().urls()):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
         files = [url.toLocalFile() for url in event.mimeData().urls()]
-        self.guard(self.open_volume, Path(next(f for f in files if f.lower().endswith(".nrrd"))))
+        # The volume first: the planes are for this volume.
+        for extension, function in ((".nrrd", self.open_volume), (".csv", self.import_csv)):
+            for name in files:
+                if name.lower().endswith(extension):
+                    self.guard(function, Path(name))
+                    break
 
     # -- Showing a plane
 
@@ -489,13 +513,39 @@ class Viewer(QMainWindow):
 
     def show_view(self, view):
         self.view = view
+        if isinstance(view, Row) != self.from_csv:
+            self.from_csv = not self.from_csv
+            # The frames of a CSV have no pivot, and always the gray scale of Ex0.py.
+            for widget in (self.black, self.white, self.add_button):
+                widget.setEnabled(not self.from_csv)
+            self.cross.setVisible(not self.from_csv)
+            self.fit_image()
         self.redraw()
 
+    def fit_image(self):
+        if self.from_csv:
+            height, width = self.frame_size
+            place = QRectF(0, 0, width, height)
+        else:
+            # The corners of the plane are outside the volume: no need to see them.
+            side = 0.75 * full_size(self.shape, self.spacing)
+            place = QRectF(-side / 2, -side / 2, side, side)
+        self.area.setRange(place, padding=0)
+
+    def cut_points(self, *points):
+        return self.cutter.extract_slice(*points, smooth=self.smooth.isChecked())
+
     def cut(self, view):
-        return self.cutter.extract_slice(*four_points(corners(view, self.spacing)), smooth=self.smooth.isChecked())
+        return self.cut_points(*four_points(corners(view, self.spacing)))
+
+    def csv_frame(self, row):
+        return make_frame(row, self.cut_points, *self.scale, *self.frame_size)
 
     def redraw(self):
         if self.cutter is None:
+            return
+        if self.from_csv:
+            self.redraw_csv()
             return
         start = time.perf_counter()
         image = self.cut(self.view)
@@ -506,10 +556,25 @@ class Viewer(QMainWindow):
         # In mm from the pivot. Pixel (0, 0) is one step under the corner (see slicing.py).
         half = self.view.size / 2
         self.item.setRect(QRectF(-half - width / 2, -half + height / 2, gray.shape[1] * width, gray.shape[0] * height))
-        self.scene.show_plane(self.view, gray, (width, height))
+        self.scene.show_plane(gray, *view_place(self.view, self.spacing, self.scene.middle))
+
+    def redraw_csv(self):
+        row = self.view
+        start = time.perf_counter()
+        frame = self.csv_frame(row)
+        self.speed.setText(f"{self.device}   frame: {(time.perf_counter() - start) * 1000:.1f} ms")
+        self.item.setImage(frame, autoLevels=False, levels=(0, 255))
+        self.item.setRect(QRectF(0, 0, frame.shape[1], frame.shape[0]))
+        if row.error:
+            self.scene.set_plane_visible(False)
+            return
+        height, width = plane_size(row.points)  # the frame without its black border
+        top, left = (frame.shape[0] - height) // 2, (frame.shape[1] - width) // 2
+        self.scene.show_plane(frame[top:top + height, left:left + width],
+                              *row_place(row.points, self.spacing, self.scene.middle))
 
     def image_clicked(self, event):
-        if self.cutter is None or event.button() != Qt.LeftButton:
+        if self.cutter is None or self.from_csv or event.button() != Qt.LeftButton:
             return
         position = self.area.mapSceneToView(event.scenePos())
         self.move_pivot(position.x(), position.y())
@@ -574,6 +639,8 @@ class Viewer(QMainWindow):
         for widget in (self.play, self.time):
             widget.setEnabled(len(views) > 1)
         self.frame_text.setText(f"1 / {len(views)}" if views else "No movement")
+        if self.cutter is not None:
+            self.csv_action.setEnabled(True)
         if views:
             self.show_view(views[0])
 
@@ -618,9 +685,12 @@ class Viewer(QMainWindow):
 
     def save_mp4(self, mp4_path):
         # Same images as on the screen: real proportions, and the chosen black and white levels.
+        # With a CSV: the same video as Ex0.py.
         views = self.views_to_save()
-        biggest = max(view.size for view in views)
-        pixels = min(1024, max(64, int(np.ceil(biggest / self.spacing.min() / 16)) * 16))  # multiple of 16, see Ex0.py
+        from_csv = isinstance(views[0], Row)
+        if not from_csv:
+            biggest = max(view.size for view in views)
+            pixels = min(1024, max(64, int(np.ceil(biggest / self.spacing.min() / 16)) * 16))  # multiple of 16, see Ex0.py
         progress = QProgressDialog("Saving the video...", "Cancel", 0, len(views), self)
         progress.setWindowModality(Qt.WindowModal)
 
@@ -632,6 +702,9 @@ class Viewer(QMainWindow):
                 progress.setValue(i)
                 if progress.wasCanceled():
                     raise Cancelled
+                if from_csv:
+                    yield self.csv_frame(view)
+                    continue
                 image = to_square(self.cut(view), view, self.spacing, pixels)
                 yield to_gray(image, self.black.value(), self.white.value())
 

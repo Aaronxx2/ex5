@@ -17,8 +17,12 @@ pytest.importorskip("OpenGL")
 from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 
+import Ex0
+import versions
 import viewer
 from Ex0 import read_planes
+from make_planes import random_planes
+from slicing import extract_slice, four_points
 from trajectory import View, corners, start_turn
 
 SPACING = [1, 1, 1.3]
@@ -104,7 +108,7 @@ def test_a_ball_is_round_in_the_video():
     middle = (np.array([60, 60, 46]) - 1) / 2
     ball = (np.linalg.norm((grid - middle) * SPACING, axis=-1) <= 20).astype(np.uint8)
     view = View(middle, start_turn("x"), 50)
-    image = viewer.NumpyVolume(ball).extract_slice(*viewer.four_points(corners(view, np.array(SPACING))))
+    image = versions.NumpyVolume(ball).extract_slice(*viewer.four_points(corners(view, np.array(SPACING))))
     square = viewer.to_square(image, view, np.array(SPACING), 200)  # 4 pixels per mm
     height, width = [np.ptp(np.nonzero(square.any(axis=axis))[0]) + 1 for axis in (1, 0)]
     assert height == pytest.approx(160, abs=6) and width == pytest.approx(160, abs=6)
@@ -119,11 +123,73 @@ def test_gray_limits_ignore_a_few_very_bright_voxels():
     assert viewer.gray_limits(np.zeros((5, 5, 5), dtype=np.uint8))[1] > 0  # an empty volume
 
 
+HEADER = "Number of Points (3 or 4),x1,y1,z1,x2,y2,z2,x3,y3,z3,x4,y4,z4\n"
+# A triangle, a trapezoid, a triangle that is not isosceles and a bigger square.
+CSV = HEADER + "3,15,2,8,2,28,8,28,28,8,,,\n4,15,5,8,5,25,8,20,5,8,30,25,8\n3,0,0,5,20,0,5,0,9,5,,,\n4,2,2,8,32,2,8,2,32,8,32,32,8\n"
+
+
+@pytest.mark.parametrize("smooth", [False, True])
+def test_imported_csv_gives_the_same_video_as_ex0(window, tmp_path, smooth):
+    (tmp_path / "planes.csv").write_text(CSV)
+    window.smooth.setChecked(smooth)
+    window.import_csv(tmp_path / "planes.csv")
+    assert "4 planes, 1 not valid" in window.message.text()
+    window.save_mp4(tmp_path / "viewer.mp4")
+    options = ["--smooth"] if smooth else []
+    Ex0.main([str(tmp_path / name) for name in ("volume.nrrd", "planes.csv", "ex0.mp4")] + options)
+    assert (tmp_path / "viewer.mp4").read_bytes() == (tmp_path / "ex0.mp4").read_bytes()
+
+
+def test_imported_csv_on_the_screen_and_back(window, tmp_path):
+    (tmp_path / "planes.csv").write_text(CSV)
+    window.import_csv(tmp_path / "planes.csv")
+    for i in range(4):
+        window.time.setValue(i)
+        assert window.frame_text.text() == f"{i + 1} / 4"
+        assert window.item.image.shape == window.frame_size
+        assert window.scene.plane.visible() == (i != 2)  # an error has no place in 3D
+    assert not window.black.isEnabled() and not window.csv_action.isEnabled()
+    # Moving the plane goes back to the normal view, and the CSV is still there.
+    window.yaw.box.setValue(30)
+    assert isinstance(window.view, View) and window.black.isEnabled()
+    window.time.setValue(0)
+    assert window.view.number == 2
+    window.make_movement()
+    window.play.setChecked(False)
+    assert window.csv_action.isEnabled() and window.black.isEnabled()
+
+
+def test_a_wrong_csv_changes_nothing(window, tmp_path):
+    (tmp_path / "planes.csv").write_text("a,b\n1,2\n")
+    before = window.view
+    with pytest.raises(ValueError, match="header"):
+        window.import_csv(tmp_path / "planes.csv")
+    assert window.view is before and window.views == []
+
+
+def test_csv_shape_is_at_the_right_place_in_3d():
+    # The value of each voxel is its position, so the image says where each pixel comes from.
+    shape = (60, 50, 40)
+    grid = np.stack(np.meshgrid(*[np.arange(s, dtype=np.float64) for s in shape], indexing="ij"))
+    spacing, middle = np.array(SPACING), np.array([10, 20, 30])
+    for points in random_planes(shape, 30, 0):
+        images = [extract_slice(axis + 1, *four_points(points), smooth=True) for axis in grid]
+        corner, right, down, border = viewer.row_place(points, spacing, middle)
+        inside = images[0] > 0
+        y, x = np.nonzero(inside)
+        expected = (np.stack([image[inside] for image in images], axis=-1) - 1 - middle) * spacing
+        # At most one pixel away: the columns are rounded to whole pixels.
+        assert np.abs(corner + x[:, None] * right + y[:, None] * down - expected).max() <= 1.31
+
+
+def missing(volume, version):
+    if version != "numpy":
+        raise ValueError("not installed")
+    return versions.NumpyVolume(volume), "NumPy"
+
+
 def test_without_card_and_numba_the_viewer_uses_numpy(monkeypatch):
-    def missing(volume):
-        raise ImportError("not installed")
-    monkeypatch.setattr(viewer, "on_card", missing)
-    monkeypatch.setattr(viewer, "on_all_cores", missing)
-    cutter, device = viewer.open_on_best_device(np.ones((5, 5, 5), dtype=np.uint8))
+    monkeypatch.setattr(versions, "open_version", missing)
+    cutter, device = viewer.open_fastest(np.ones((5, 5, 5), dtype=np.uint8))
     assert device == "NumPy"
     assert cutter.extract_slice([0, 0, 0], [0, 3, 0], [3, 0, 0], [3, 3, 0], smooth=True).max() == 1

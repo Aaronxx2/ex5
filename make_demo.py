@@ -17,7 +17,8 @@ from Ex0 import load_volume, save_video
 from make_planes import write_planes
 from slicing import four_points
 from trajectory import View, corners, path, read_spacing, start_turn
-from viewer import gray_limits, open_on_best_device, to_gray, to_square
+from versions import open_fastest
+from viewer import gray_limits, to_gray, to_square
 
 # Cuts per second in the worst case, measured by benchmark.py: the table of docs/EXPERIMENT.md.
 SIZES = [32, 64, 128, 256, 500, 1000]
@@ -91,7 +92,7 @@ def main(argv=None):
     here = Path(__file__).parent
 
     volume, spacing = load_volume(args.nrrd_file), read_spacing(args.nrrd_file)
-    cutter, device = open_on_best_device(volume)
+    cutter, device = open_fastest(volume)
     low, high = gray_limits(volume)
 
     draw_speed(here / "docs/images/speed.png")

@@ -92,6 +92,6 @@ def test_ex0_gives_the_same_video_with_gpu(tmp_path):
     header = "Number of Points (3 or 4),x1,y1,z1,x2,y2,z2,x3,y3,z3,x4,y4,z4\n"
     (tmp_path / "p.csv").write_text(header + "3,15,2,8,2,28,8,28,28,8,,,\n4,2,2,8,28,2,8,2,28,8,28,28,8\n")
     files = [str(tmp_path / "v.nrrd"), str(tmp_path / "p.csv")]
-    Ex0.main(files + [str(tmp_path / "cpu.mp4")])
+    Ex0.main(files + [str(tmp_path / "cpu.mp4"), "--numpy"])
     Ex0.main(files + [str(tmp_path / "gpu.mp4"), "--gpu"])
     assert (tmp_path / "cpu.mp4").read_bytes() == (tmp_path / "gpu.mp4").read_bytes()
