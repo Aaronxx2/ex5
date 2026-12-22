@@ -59,4 +59,4 @@ It shows the format, and its points are made for a bigger volume (about 500³), 
 
 Its trapezoids tell the order of the 4 points: read side by side, `a1, b, a2, c`, row 5 has two sides of 502.5 (an isosceles trapezoid with bases of 300 and 400). Read as `a1, a2, b, c`, the same row would have sides of 300 and 400. So the program uses `a1, b, a2, c`.
 
-Row 4 breaks the exercise's own rules: it is a triangle with `dist(a,b) = 497.39` but `dist(a,c) = 476.86`. So `Ex0.py` stops at row 4. This is a question for the professor.
+Row 4 breaks the exercise's own rules: it is a triangle with `dist(a,b) = 497.39` but `dist(a,c) = 476.86`. So the third frame of its video is an error frame (`demo/professor_example.mp4`, made with the croissant).

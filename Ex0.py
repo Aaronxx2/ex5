@@ -2,6 +2,7 @@ import argparse
 import csv
 import os
 import sys
+import textwrap
 import time
 from itertools import zip_longest
 from pathlib import Path
@@ -9,8 +10,13 @@ from pathlib import Path
 import imageio.v2 as imageio
 import nrrd
 import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
 from slicing import check_shape, extract_slice, four_points, image_size
+
+COUNT_COLUMN = "Number of Points (3 or 4)"
+# Smallest frame when there is an error to write in it (height, width).
+ERROR_SIZE = (240, 320)
 
 
 def load_volume(nrrd_path):
@@ -21,11 +27,12 @@ def load_volume(nrrd_path):
     return volume
 
 
-def read_planes(csv_path):
-    # Returns a list of (row_number, points), one item per plane, in the CSV order.
+def read_rows(csv_path):
+    # Returns a list of (row_number, points, error), one item per row, in the CSV order.
+    # A row that can't be read has no points, and an error that says why. Otherwise error is None.
     # row_number is the line in the file. Empty lines and comments (# ...) are skipped.
     # 3 points = triangle (a, b, c), 4 points = trapezoid (a1, b, a2, c).
-    planes = []
+    rows = []
     with csv_path.open(newline="", encoding="utf-8-sig") as csv_file:
         # A comment becomes an empty line, so the lines after it keep their number.
         # Excel can add quotes around a comment: "# like, this".
@@ -37,26 +44,57 @@ def read_planes(csv_path):
                 continue  # empty line, or only commas
             if header is None:
                 header = cells
+                check_header(header)
                 continue
-            row_number = reader.line_num
-            row = dict(zip_longest(header, cells))  # a missing cell is None
+            row = dict(zip_longest(header, cells, fillvalue=""))
             try:
-                point_count = int(row["Number of Points (3 or 4)"])
-                if point_count not in (3, 4):
-                    raise ValueError("expected 3 or 4 points")
-                points = []
-                for i in range(1, point_count + 1):
-                    point = [float(row[f"x{i}"]), float(row[f"y{i}"]), float(row[f"z{i}"])]
-                    points.append(point)
-            except (ValueError, TypeError, KeyError) as error:
-                # Empty cell, text instead of a number, missing column...
-                raise ValueError(f"CSV row {row_number}: invalid row ({error}).")
-            if not np.all(np.isfinite(points)):
-                raise ValueError(f"CSV row {row_number}: nan or inf is not a valid coordinate.")
-            planes.append((row_number, points))
-    if not planes:
+                rows.append((reader.line_num, read_points(row), None))
+            except ValueError as error:
+                rows.append((reader.line_num, None, str(error)))
+    if not rows:
         raise ValueError("The CSV file contains no planes.")
+    return rows
+
+
+def check_header(header):
+    # With a wrong header no row can be read: this is an error of the file, not of a row.
+    needed = [COUNT_COLUMN] + [f"{axis}{i}" for i in (1, 2, 3) for axis in "xyz"]
+    missing = [name for name in needed if name not in header]
+    if missing:
+        raise ValueError(f"The first row of the CSV must be the header; missing: {', '.join(missing)}.")
+
+
+def read_points(row):
+    # The 3 or 4 points of a CSV row. An empty cell or text instead of a number is an error.
+    try:
+        point_count = int(row[COUNT_COLUMN])
+        if point_count not in (3, 4):
+            raise ValueError("expected 3 or 4 points")
+        points = [[float(row[f"{axis}{i}"]) for axis in "xyz"] for i in range(1, point_count + 1)]
+    except KeyError as error:
+        raise ValueError(f"invalid row (no column {error}).")
+    except ValueError as error:
+        raise ValueError(f"invalid row ({error}).")
+    if not np.all(np.isfinite(points)):
+        raise ValueError("nan or inf is not a valid coordinate.")
+    return points
+
+
+def read_planes(csv_path):
+    # Returns a list of (row_number, points). Stops at the first row that can't be read:
+    # for the programs that need every plane (trajectory.py).
+    planes = []
+    for row_number, points, error in read_rows(csv_path):
+        if error:
+            raise ValueError(f"CSV row {row_number}: {error}")
+        planes.append((row_number, points))
     return planes
+
+
+def plane_size(points):
+    # The (height, width) of the image of a plane. Raises ValueError if the shape is not valid.
+    a1, a2, b, c, dab, dbc = check_shape(*four_points(points))
+    return image_size(dab, dbc)
 
 
 def check_planes(planes):
@@ -64,10 +102,9 @@ def check_planes(planes):
     sizes = []
     for row_number, points in planes:
         try:
-            a1, a2, b, c, dab, dbc = check_shape(*four_points(points))
+            sizes.append(plane_size(points))
         except ValueError as error:
             raise ValueError(f"CSV row {row_number}: {error}")
-        sizes.append(image_size(dab, dbc))
     return sizes
 
 
@@ -97,14 +134,29 @@ def to_frame(image, low, high, frame_height, frame_width):
     return frame
 
 
+def error_frame(row_number, error, frame_height, frame_width):
+    # The frame of a plane that is not valid: black, with the row number and the reason.
+    size = min(24, max(12, frame_width // 26))
+    font = ImageFont.load_default(size)
+    text = f"INVALID PLANE\nCSV row {row_number}\n\n" + textwrap.fill(error, int(frame_width * 0.9 / (size * 0.55)))
+    picture = Image.new("L", (frame_width, frame_height))
+    ImageDraw.Draw(picture).multiline_text((frame_width / 2, frame_height / 2), text, fill=255, font=font,
+                                           anchor="mm", align="center")
+    return np.array(picture)
+
+
 def save_video(mp4_file, frames, fps):
     # frames: the images, all of the same size, computed one by one while the video is written.
     # Write in a temporary file first, so an error never leaves a half video.
     temp_file = mp4_file.with_name(mp4_file.stem + ".tmp.mp4")
     try:
-        with imageio.get_writer(temp_file, fps=fps) as video:
+        # Not "with": after an error, it leaves the video open, and ffmpeg makes the file later.
+        video = imageio.get_writer(temp_file, fps=fps)
+        try:
             for frame in frames:
                 video.append_data(frame)
+        finally:
+            video.close()
         os.replace(temp_file, mp4_file)
     except BaseException:
         if temp_file.exists():
@@ -124,11 +176,24 @@ def main(argv=None):
 
     volume = load_volume(args.nrrd_file)
     print(f"Volume shape: {volume.shape}")
-    planes = read_planes(args.csv_file)
 
     # Check every plane before writing anything, and get the size of each image.
-    sizes = check_planes(planes)
-    cut = make_cut(volume, four_points(planes[0][1]), args.gpu, args.smooth)
+    # A plane that is not valid does not stop the program: it gets an error frame.
+    rows, sizes = [], []
+    for row_number, points, error in read_rows(args.csv_file):
+        if not error:
+            try:
+                sizes.append(plane_size(points))
+            except ValueError as shape_error:
+                error = str(shape_error)
+        if error:
+            print(f"Warning: CSV row {row_number}: {error}", file=sys.stderr)
+        rows.append((row_number, points, error))
+
+    valid = [points for row_number, points, error in rows if not error]
+    if len(valid) < len(rows):
+        sizes.append(ERROR_SIZE)
+    cut = make_cut(volume, four_points(valid[0]), args.gpu, args.smooth) if valid else None
 
     # Same gray scale for every frame: 0 is black and the max of the volume is white.
     # So the same value always has the same brightness in the whole video.
@@ -147,15 +212,20 @@ def main(argv=None):
 
     def frames():
         nonlocal cut_time
-        for row_number, points in planes:
+        for row_number, points, error in rows:
+            if error:
+                yield error_frame(row_number, error, frame_height, frame_width)
+                continue
             start = time.perf_counter()
             image = cut(*four_points(points))
             cut_time += time.perf_counter() - start
             yield to_frame(image, low, high, frame_height, frame_width)
 
     save_video(args.mp4_file, frames(), args.fps)
-    print(f"Saved video: {args.mp4_file.resolve()} ({len(planes)} frames)")
-    speed = len(planes) / cut_time if cut_time > 0 else float("inf")
+    print(f"Saved video: {args.mp4_file.resolve()} ({len(rows)} frames)")
+    if len(valid) < len(rows):
+        print(f"{len(rows) - len(valid)} of the {len(rows)} planes are not valid: their frames show the error.")
+    speed = len(valid) / cut_time if cut_time > 0 else float("inf")
     print(f"Cuts computed in {cut_time:.2f} s: {speed:.1f} cuts per second (video writing not counted)")
 
 

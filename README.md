@@ -17,8 +17,8 @@ In matala 5 the volume can be explored live: click on a point, turn the plane ar
 | Choosing the planes | write the points by hand, or turn around the center of the volume | turn around a chosen point with an exact angle, move straight through the volume, or go smoothly through key planes |
 | Angles and distances | in voxels | in real millimeters, even when the voxels are not cubes |
 | Seeing the result | open the video at the end | a window with the live cut and its place in 3D |
-| Wrong planes | shapes with bases that are not parallel, or with crossed sides, gave a wrong image | refused, with the reason and the line of the file |
-| Tests | 113 | 192 |
+| Wrong planes | one wrong plane stopped the whole program; bases that are not parallel, or crossed sides, gave a wrong image | an error frame with the row and the reason, and the other planes are cut |
+| Tests | 113 | 203 |
 
 **Speed.** Under about 64³ the card changes almost nothing; on big volumes it changes everything:
 
@@ -81,6 +81,10 @@ A plane is given by 3 points (an isosceles triangle) or 4 points (an isosceles t
 
 ![Cuts of MRHead turning around the center of the head](docs/images/rotation.png)
 
+A plane that is not valid does not stop the program: its frame shows the row and the reason. This is the professor's example on the croissant ([`demo/professor_example.mp4`](demo/professor_example.mp4)), its row 4 does not have two equal sides:
+
+![The 4 frames of the professor's example, the third one is an error frame](docs/images/professor_example.png)
+
 Other commands:
 
 ```powershell
@@ -109,20 +113,75 @@ Empty lines and lines that start with `#` are skipped.
 
 Coordinates are voxel indices (not millimeters). With 3 points the order is `a, b, c` with `dist(a,b) = dist(a,c)`. With 4 points it is `a1, b, a2, c`, one side after the other: the side `a1 -> b`, then the side `a2 -> c`, with `dist(a1,b) = dist(a2,c)`. The small base is `a1 a2` and the big base is `b c`. This is the order of the professor's example: with it, its trapezoids are isosceles.
 
-## Files
+## Code structure
 
-| File | What it does |
+The code has two layers: the programs, and the core with the algorithm. An arrow means "uses":
+
+```mermaid
+flowchart TD
+    subgraph programs["Programs: what the user runs"]
+        viewer["<b>viewer.py</b><br/>the window"]
+        trajectory["<b>trajectory.py</b><br/>movements in mm"]
+        ex0["<b>Ex0.py</b><br/>CSV to video"]
+        make["<b>make_planes.py</b><br/>simple lists of planes"]
+    end
+    subgraph core["Core: the algorithm"]
+        slicing["<b>slicing.py</b><br/>checks of the shape, cut with NumPy"]
+        gpu["<b>slicing_gpu.py</b><br/>same cut with CUDA (optional)"]
+    end
+    viewer -->|"turns, sweeps, paths"| trajectory
+    viewer -->|"reads volume, writes video"| ex0
+    viewer --> gpu
+    viewer --> slicing
+    trajectory -->|"reads CSV"| ex0
+    trajectory -->|"writes CSV"| make
+    viewer -->|"writes CSV"| make
+    ex0 --> gpu
+    ex0 --> slicing
+    gpu -->|"same checks"| slicing
+```
+
+- **The core does not know the programs.** `slicing.py` only gets a NumPy array and points: no file, no window. So it can be tested alone, and the CUDA version can replace it without changing anything else.
+- **The CUDA version is optional.** It is imported only when it is needed, and it uses the checks of `slicing.py`, so both versions refuse the same planes.
+- `tests/`, `benchmark.py` and `make_demo.py` are around this: they use these files, and no file uses them.
+
+### The way of one plane, from the CSV to the video
+
+```mermaid
+flowchart LR
+    row["CSV row"] --> read["read_rows()<br/>3 or 4 points"]
+    read --> check{"check_shape()<br/>valid?"}
+    check -->|yes| cut["extract_slice()<br/>the image E"]
+    cut --> gray["to_frame()<br/>gray levels, centered"]
+    check -->|no| error["error_frame()<br/>row number and reason"]
+    gray --> video["save_video()<br/>MP4"]
+    error --> video
+```
+
+### What is in each file
+
+| File | Main functions and classes |
 |---|---|
-| `Ex0.py` | NRRD + CSV -> MP4 |
-| `slicing.py` | the checks and the cut (the algorithm), nearest or smooth |
-| `slicing_gpu.py` | the same cut as a CUDA kernel, for NVIDIA cards (optional) |
-| `trajectory.py` | makes the movements: turn, sweep, path through key planes |
-| `viewer.py` | the window: live cut, 3D view, movements, saving (optional) |
-| `make_planes.py` | makes CSV files of planes for a volume |
-| `benchmark.py` | measures the cuts per second |
+| `slicing.py` | `check_shape`: is it a valid triangle or trapezoid? `extract_slice`: the cut. `read_nearest`, `read_smooth`: the value at a position |
+| `slicing_gpu.py` | `KERNEL`: the cut in CUDA C, one thread per pixel. `GpuVolume`: a volume copied to the card, with the same `extract_slice` |
+| `Ex0.py` | `load_volume`, `read_rows`: the files. `to_frame`, `error_frame`: an image of the video. `save_video`: the MP4. `main`: all the steps in order |
+| `trajectory.py` | `View`: a plane as a center, a direction and a size in mm. `turn_around`, `sweep`, `path`: lists of views. `corners`: a view as the 4 points of a CSV row |
+| `make_planes.py` | `rotating_planes`, `random_planes`: lists of planes. `write_planes`: the CSV |
+| `viewer.py` | `Viewer`: the window. `Scene3D`: the 3D view. `Number`: a slider with a number box. `CpuVolume`: same use as `GpuVolume`, without a card |
+| `benchmark.py` | cuts per second, on the processor and on the card |
 | `make_demo.py` | makes the pictures and the video of "What is new" (needs matplotlib) |
-| `tests/` | the tests, and `slow_slicing.py`, the first loop version kept as a reference |
-| `demo/` | the videos, and the key planes of `key_planes.mp4` |
+
+```
+ex5/
+├── slicing.py  slicing_gpu.py                          the core
+├── Ex0.py  viewer.py  trajectory.py  make_planes.py    the programs
+├── benchmark.py  make_demo.py                          speed, pictures
+├── tests/            the tests, and slow_slicing.py: the first loop version, kept as a reference
+├── docs/             design, data, tests, experiment
+├── demo/             the videos
+├── *.csv             lists of planes
+└── requirements*.txt the packages: base, -gui, -gpu
+```
 
 ## Documents
 
@@ -134,7 +193,7 @@ Coordinates are voxel indices (not millimeters). With 3 points the order is `a, 
 
 ## Testing
 
-`python -m pytest` runs the 192 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 9 tests of the viewer without its packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 203 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 9 tests of the viewer without its packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 

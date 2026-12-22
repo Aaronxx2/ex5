@@ -3,3 +3,4 @@ pynrrd
 imageio
 imageio-ffmpeg
 pytest
+pillow

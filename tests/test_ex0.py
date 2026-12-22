@@ -1,6 +1,8 @@
 # The demo program: python Ex0.py file.nrrd file.csv file.mp4
 # These tests write real NRRD, CSV and MP4 files in a temporary folder.
 
+from pathlib import Path
+
 import imageio.v2 as imageio
 import nrrd
 import numpy as np
@@ -51,26 +53,76 @@ def test_one_frame_per_row(tmp_path):
     assert count_frames(mp4_path) == 3
 
 
-def test_bad_row_leaves_no_video(tmp_path):
-    # Row 3 is not isosceles: error with the row number, and no video file at all.
-    rows = ["3,8,2,8,2,13,8,14,13,8,,,", "3,0,0,0,10,0,0,0,12,0,,,"]
-    volume, nrrd_path, csv_path = write_files(tmp_path, rows)
-    mp4_path = tmp_path / "out.mp4"
-    with pytest.raises(ValueError, match="CSV row 3"):
-        Ex0.main([str(nrrd_path), str(csv_path), str(mp4_path)])
-    assert not mp4_path.exists()
-    assert list(tmp_path.glob("*.mp4")) == []
+def read_frames(mp4_path):
+    with imageio.get_reader(mp4_path) as video:
+        return [frame[..., 0] for frame in video]
 
 
-def test_bad_row_keeps_an_old_video(tmp_path):
-    # An old file with the same name is not replaced by a broken one.
-    rows = ["3,0,0,0,10,0,0,0,12,0,,,"]
+def test_bad_planes_get_an_error_frame_and_the_others_are_cut(tmp_path, capsys):
+    good = "4,2,2,8,13,2,8,2,13,8,13,13,8"
+    rows = [good, "3,0,0,0,10,0,0,0,12,0,,,", good, "3,1,2,3,abc,5,6,7,8,9,,,", good]
     volume, nrrd_path, csv_path = write_files(tmp_path, rows)
+    Ex0.main([str(nrrd_path), str(csv_path), str(tmp_path / "out.mp4")])
+    frames = read_frames(tmp_path / "out.mp4")
+    assert len(frames) == 5  # one frame per row, in the same order
+    for i in (2, 4):  # the good frames are the same, before and after an error
+        assert np.abs(frames[i].astype(int) - frames[0]).max() < 30  # MP4 compression
+    for i in (1, 3):  # white text around the middle, larger than the 12 x 12 image
+        assert np.count_nonzero(frames[i] > 128) > 300
+        assert np.count_nonzero(frames[i][:, :120] > 128) > 0
+    printed = capsys.readouterr()
+    assert "CSV row 3: Sides are not equal" in printed.err and "CSV row 5: invalid row" in printed.err
+    assert "2 of the 5 planes are not valid" in printed.out
+
+
+def test_only_bad_planes_still_make_a_video(tmp_path):
+    volume, nrrd_path, csv_path = write_files(tmp_path, ["3,0,0,0,10,0,0,0,12,0,,,", "5,,,,,,,,,,,,"])
+    Ex0.main([str(nrrd_path), str(csv_path), str(tmp_path / "out.mp4")])
+    assert count_frames(tmp_path / "out.mp4") == 2
+
+
+@pytest.mark.parametrize("frame_height, frame_width", [(240, 320), (512, 720), (2000, 240)])
+def test_error_text_fits_in_the_frame(frame_height, frame_width):
+    message = "Shape too big: dist(a1,b) = 5103.01 and dist(b,c) = 10199 (maximum 4096 voxels). " * 2
+    frame = Ex0.error_frame(1234, message, frame_height, max(320, frame_width))
+    assert frame.shape == (frame_height, max(320, frame_width)) and frame.max() == 255
+    assert frame[[0, -1]].max() == 0 and frame[:, [0, -1]].max() == 0  # nothing touches the border
+
+
+def test_professor_example(tmp_path):
+    # Its row 4 is not isosceles: 4 frames, the third one is an error frame.
+    volume, nrrd_path, csv_path = write_files(tmp_path, [])
+    example = Path(Ex0.__file__).with_name("professor_example.csv")
+    Ex0.main([str(nrrd_path), str(example), str(tmp_path / "out.mp4")])
+    frames = read_frames(tmp_path / "out.mp4")
+    assert len(frames) == 4
+    assert np.count_nonzero(frames[2] > 200) > 300
+
+
+@pytest.mark.parametrize("content", ["", HEADER, "3,8,2,8,2,13,8,14,13,8,,,\n", "a,b\n1,2\n"])
+def test_bad_csv_file_stops_and_keeps_an_old_video(tmp_path, content):
+    # Empty file, no plane, no header, other header: nothing can be read in this file.
+    volume, nrrd_path, csv_path = write_files(tmp_path, [])
+    csv_path.write_text(content, encoding="utf-8")
     mp4_path = tmp_path / "out.mp4"
     mp4_path.write_bytes(b"old video")
     with pytest.raises(ValueError):
         Ex0.main([str(nrrd_path), str(csv_path), str(mp4_path)])
     assert mp4_path.read_bytes() == b"old video"
+
+
+@pytest.mark.parametrize("before_the_error", [0, 1, 30])
+def test_error_while_writing_leaves_no_half_video(tmp_path, before_the_error):
+    def frames():
+        for i in range(before_the_error):
+            yield np.zeros((16, 16), dtype=np.uint8)
+        raise MemoryError
+    mp4_path = tmp_path / "out.mp4"
+    mp4_path.write_bytes(b"old video")
+    with pytest.raises(MemoryError):
+        Ex0.save_video(mp4_path, frames(), 10)
+    assert mp4_path.read_bytes() == b"old video"
+    assert list(tmp_path.glob("*.tmp.mp4")) == []
 
 
 def test_same_value_same_gray_in_every_frame():

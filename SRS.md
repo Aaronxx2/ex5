@@ -44,7 +44,9 @@ Actor: the user.
 3. The system computes the cut of each shape, in the CSV order.
 4. The system writes the video, one frame per row, and prints the number of frames and the speed of the cuts.
 
-Alternative 2a: a file is missing or a row is wrong. The system prints the error with the row number and stops. No video is written, and an old file with the same name is kept.
+Alternative 2a: a file is missing, or the CSV has no header or no plane. The system prints the error and stops. No video is written, and an old file with the same name is kept.
+
+Alternative 2b: a row is wrong, or its shape is not valid. The system prints a warning with the row number, puts an error frame in the video for this row, and continues with the next one.
 
 ## 3. Requirements
 
@@ -74,9 +76,9 @@ Alternative 2a: a file is missing or a row is wrong. The system prints the error
 | ID | Requirement |
 |---|---|
 | ER-1 | A missing or unreadable file shall stop the program with a clear message. |
-| ER-2 | A wrong CSV row (wrong number of points, empty cell, text, nan, inf) shall stop the program with the row number. |
-| ER-3 | A shape that breaks FR-2 or FR-3 (coincident points, unequal sides, bases not parallel, crossed sides, flat or bent shape), or with a side or a base over 4096 voxels, shall stop the program with the row number. |
-| ER-4 | After an error, no video shall be written, and an existing file with the same name shall not change. |
+| ER-2 | A wrong CSV row (wrong number of points, empty cell, text, nan, inf) shall give an error frame with the row number and the reason, and a warning. The other rows shall be cut. |
+| ER-3 | A shape that breaks FR-2 or FR-3 (coincident points, unequal sides, bases not parallel, crossed sides, flat or bent shape), or with a side or a base over 4096 voxels, shall give the same error frame and warning. |
+| ER-4 | After an error that stops the program (ER-1, no header, no plane, error while writing), no video shall be written, and an existing file with the same name shall not change. |
 | ER-5 | Empty lines and comments (`# ...`) in the CSV shall be skipped, and the row number of an error shall be the line in the file. |
 
 ### Non-functional
@@ -107,7 +109,8 @@ Alternative 2a: a file is missing or a row is wrong. The system prints the error
 | FR-15 | `test_viewer.py` (all), and by using it |
 | FR-16 | `test_viewer.py` runs on the processor |
 | ER-1 | `test_ex0.py::test_missing_file_gives_an_error` |
+| ER-2, ER-3 | `test_ex0.py::test_bad_planes_get_an_error_frame_and_the_others_are_cut`, `test_only_bad_planes_still_make_a_video`, `test_professor_example` |
 | ER-2 | `test_bad_input.py::test_bad_rows_give_the_row_number`, `test_nan_and_inf_are_rejected`, `test_empty_csv` |
-| ER-4 | `test_ex0.py::test_bad_row_leaves_no_video`, `test_bad_row_keeps_an_old_video` |
+| ER-4 | `test_ex0.py::test_bad_csv_file_stops_and_keeps_an_old_video`, `test_error_while_writing_leaves_no_half_video` |
 | ER-5 | `test_bad_input.py::test_comments_and_empty_lines_are_skipped`, `test_error_after_an_empty_line_gives_the_real_line` |
 | NFR-1, NFR-2 | `benchmark.py`, results in [docs/EXPERIMENT.md](docs/EXPERIMENT.md) |

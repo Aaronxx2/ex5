@@ -83,8 +83,12 @@ Bugs found by the tests in the real code:
 | `test_ex0.py::test_nrrd_types_are_read_with_x_first` | real NRRD files of 8, 16, 32 bits | right shape, type and value | FR-1 |
 | `test_ex0.py::test_missing_file_gives_an_error` | NRRD file missing | error | ER-1 |
 | `test_ex0.py::test_one_frame_per_row` | CSV of 3 rows | MP4 with 3 frames | FR-8 |
-| `test_ex0.py::test_bad_row_leaves_no_video` | row 3 not isosceles | error "CSV row 3", no MP4 file | ER-3, ER-4 |
-| `test_ex0.py::test_bad_row_keeps_an_old_video` | bad row, old `out.mp4` | old file not changed | ER-4 |
+| `test_ex0.py::test_bad_planes_get_an_error_frame_and_the_others_are_cut` | 5 rows, row 3 not isosceles, row 5 with text | 5 frames in order, 2 with an error text, 2 warnings with the row number | ER-2, ER-3 |
+| `test_ex0.py::test_only_bad_planes_still_make_a_video` | 2 bad rows | 2 error frames | ER-2, ER-3 |
+| `test_ex0.py::test_error_text_fits_in_the_frame` | long message, 3 sizes of frame | the text does not touch the border | ER-2 |
+| `test_ex0.py::test_professor_example` | `professor_example.csv` | 4 frames, the third is an error frame | ER-3 |
+| `test_ex0.py::test_bad_csv_file_stops_and_keeps_an_old_video` | empty file, no plane, no header, other header | error, old file not changed | ER-4 |
+| `test_ex0.py::test_error_while_writing_leaves_no_half_video` | error after 0, 1 and 30 frames | old file not changed, no temporary file | ER-4 |
 | `test_ex0.py::test_same_value_same_gray_in_every_frame` | value 100 in two images with different maximums | same gray 127 in both | FR-9 |
 | `test_ex0.py::test_small_image_is_in_the_middle_of_a_black_frame` | 2 × 4 image, 16 × 16 frame | image in the middle, the rest black | FR-10 |
 | `test_make_planes.py::test_written_csv_is_read_back_by_ex0` | 12 turning planes, 12 random planes | `Ex0.py` reads 12 rows back and every shape is valid | FR-2, FR-3 |

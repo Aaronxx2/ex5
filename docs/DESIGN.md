@@ -7,12 +7,15 @@ This document explains how a cut is computed, and every choice we had to make be
 ```
 Ex0.py
   load_volume()   NRRD file -> 3D array M[x][y][z]
-  read_planes()   CSV file  -> list of (row number, 3 or 4 points)
+  read_rows()     CSV file  -> list of (row number, 3 or 4 points, error)
   check_shape()   for every row, before writing anything      (slicing.py)
   extract_slice() for every row: the image E                  (slicing.py)
-  frame           E -> gray levels 0..255, centered in a fixed size frame
-  imageio         frames -> MP4 (temporary file, renamed at the end)
+  to_frame()      E -> gray levels 0..255, centered in a fixed size frame
+  error_frame()   for a plane that is not valid: the row number and the reason
+  save_video()    frames -> MP4 (temporary file, renamed at the end)
 ```
+
+The README has the diagrams of the files and of this path.
 
 ## 2. Coordinates
 
@@ -68,7 +71,7 @@ This is the professor's algorithm. The words in *italics* are our additions, exp
 
 ### Checks before the cut
 
-The cut is computed only for a valid shape. Otherwise the program stops with the reason (and the CSV row number in `Ex0.py`).
+The cut is computed only for a valid shape. Otherwise `check_shape` gives the reason, and `Ex0.py` writes it in an error frame with the CSV row number.
 
 | Check | Why |
 |---|---|
@@ -109,7 +112,8 @@ Memory: three `height Ã— width` arrays of float64. For the biggest cut of a 500Â
 
 - **Gray scale**: one scale for the whole video, from 0 (black) to the maximum of the volume (white). The same value has the same gray in every frame. The cost: MRHead has a few very bright voxels (max 279, while 99.9% of the voxels are 152 or less), so the video is rather dark.
 - **Frame size**: a video has one size. Each image is centered on a black frame as big as the biggest image of the CSV, rounded up to a multiple of 16 (video encoders work on blocks of 16 pixels).
-- **Errors**: all the shapes are checked before the first frame. The video is written to `name.tmp.mp4` and renamed at the end, so an error never leaves a broken video and never replaces an old one.
+- **Planes that are not valid**: they get a black frame with the row number and the reason, at their place in the video. So one wrong row does not lose the others, and frame N is always plane N. In matala 1 the program stopped.
+- **Other errors** (missing file, no header, crash while writing): the program stops. The video is written to `name.tmp.mp4` and renamed at the end, so an error never leaves a broken video and never replaces an old one.
 - `--fps` is the playback speed of the video only. It has nothing to do with the speed of the cuts.
 
 ## 8. The CUDA version
