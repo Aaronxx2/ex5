@@ -21,6 +21,7 @@ def main():
     parser.add_argument("--size", type=int, default=500, help="the volume is size^3 bytes (default 500)")
     parser.add_argument("--count", type=int, default=200, help="number of cuts per test (default 200)")
     parser.add_argument("--gpu", action="store_true", help="also measure the CUDA version (needs CuPy)")
+    parser.add_argument("--smooth", action="store_true", help="mix the 8 voxels around each point")
     args = parser.parse_args()
 
     # Random bytes, stored with x first like a volume read from a NRRD file.
@@ -29,17 +30,16 @@ def main():
     volume = np.asfortranarray(rng.integers(0, 256, shape, dtype=np.uint8))
     print(f"Volume {shape} uint8, {platform.processor() or platform.machine()}, Python {platform.python_version()}")
 
-    cuts = [("NumPy", lambda *points: extract_slice(volume, *points))]
+    cuts = [("NumPy", lambda *points: extract_slice(volume, *points, smooth=args.smooth))]
     if args.gpu:
         import cupy as cp
-        from slicing_gpu import GpuVolume
+        from slicing_gpu import GpuVolume, card_name
         start = time.perf_counter()
         on_card = GpuVolume(volume)
         cp.cuda.Device().synchronize()  # the card works in the background: wait for the end
-        name = cp.cuda.runtime.getDeviceProperties(0)["name"].decode()
-        print(f"{name}, volume copied in {time.perf_counter() - start:.3f} s")
+        print(f"{card_name()}, volume copied in {time.perf_counter() - start:.3f} s")
         # The time of the CUDA version includes the copy of each image back to the PC.
-        cuts.append(("CUDA", on_card.extract_slice))
+        cuts.append(("CUDA", lambda *points: on_card.extract_slice(*points, smooth=args.smooth)))
 
     tests = [
         ("big squares turning around the center (worst case)", rotating_planes(shape, args.count, 1)),

@@ -84,6 +84,21 @@ def to_frame(image, low, high, frame_height, frame_width):
     return frame
 
 
+def save_video(mp4_file, frames, fps):
+    # frames: the images, all of the same size, computed one by one while the video is written.
+    # Write in a temporary file first, so an error never leaves a half video.
+    temp_file = mp4_file.with_name(mp4_file.stem + ".tmp.mp4")
+    try:
+        with imageio.get_writer(temp_file, fps=fps) as video:
+            for frame in frames:
+                video.append_data(frame)
+        os.replace(temp_file, mp4_file)
+    except BaseException:
+        if temp_file.exists():
+            temp_file.unlink()
+        raise
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Cut a 3D volume along each plane of a CSV file and save the cuts as a video.")
     parser.add_argument("nrrd_file", type=Path)
@@ -115,23 +130,17 @@ def main(argv=None):
     frame_height = int(np.ceil(max(h for h, w in sizes) / 16)) * 16
     frame_width = int(np.ceil(max(w for h, w in sizes) / 16)) * 16
 
-    # Write in a temporary file first, so an error never leaves a half video.
-    temp_file = args.mp4_file.with_name(args.mp4_file.stem + ".tmp.mp4")
     cut_time = 0  # time spent computing the cuts only, without the video
-    try:
-        with imageio.get_writer(temp_file, fps=args.fps) as video:
-            for row_number, points in planes:
-                start = time.perf_counter()
-                image = cut(*four_points(points))
-                cut_time += time.perf_counter() - start
 
-                video.append_data(to_frame(image, low, high, frame_height, frame_width))
-        os.replace(temp_file, args.mp4_file)
-    except BaseException:
-        if temp_file.exists():
-            temp_file.unlink()
-        raise
+    def frames():
+        nonlocal cut_time
+        for row_number, points in planes:
+            start = time.perf_counter()
+            image = cut(*four_points(points))
+            cut_time += time.perf_counter() - start
+            yield to_frame(image, low, high, frame_height, frame_width)
 
+    save_video(args.mp4_file, frames(), args.fps)
     print(f"Saved video: {args.mp4_file.resolve()} ({len(planes)} frames)")
     speed = len(planes) / cut_time if cut_time > 0 else float("inf")
     print(f"Cuts computed in {cut_time:.2f} s: {speed:.1f} cuts per second (video writing not counted)")

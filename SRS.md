@@ -4,7 +4,9 @@
 
 The program cuts a 3D volume (an MRI scan, for example) along a plane and saves the cut as an image. Given a list of planes, it saves one image per plane in a video.
 
-It does not display the volume in 3D, edit it, or do any medical analysis.
+It also makes lists of planes that follow a movement, and has a viewer to choose them live.
+
+It does not edit the volume or do any medical analysis.
 
 References: the exercise text (Ex1, Intro2SE), the lectures of 21 and 25 October 2026.
 
@@ -58,6 +60,12 @@ Alternative 2a: a file is missing or a row is wrong. The system prints the error
 | FR-8 | The system shall write one video frame per CSV row, in the same order. | Assignment |
 | FR-9 | All the frames of a video shall use the same gray scale (0 black, maximum of the volume white). | My choice |
 | FR-10 | Each frame shall have the same size; a smaller image is centered on a black background. | My choice (a video needs one size) |
+| FR-11 | The system shall compute the cuts on an NVIDIA card with CUDA when asked, with exactly the same images as on the processor. | Improvement given by the professor |
+| FR-12 | When asked, the system shall mix the 8 voxels around each position (trilinear interpolation) instead of FR-6. | My choice |
+| FR-13 | The system shall make the planes of a turn around a chosen point, from a first to a last angle with a given step. The angles are real ones: they use the size of the voxels in mm. | My choice |
+| FR-14 | The system shall make the planes of a straight movement, and of a smooth path through key planes. | My choice |
+| FR-15 | The viewer shall show the cut live with its real proportions and its place in 3D, let the user choose the pivot with a click, and save the movement as CSV (FR-8) and MP4. | My choice |
+| FR-16 | Without an NVIDIA card, everything except FR-11 shall work on the processor. | My choice |
 
 ### Errors
 
@@ -89,6 +97,12 @@ Alternative 2a: a file is missing or a row is wrong. The system prints the error
 | FR-7 | `test_coordinates.py::test_values_keep_their_type` |
 | FR-8 | `test_ex0.py::test_one_frame_per_row`, `test_bad_input.py::test_rows_keep_their_order` |
 | FR-9, FR-10 | `test_ex0.py::test_same_value_same_gray_in_every_frame`, `test_small_image_is_in_the_middle_of_a_black_frame`, and by watching the videos |
+| FR-11 | `test_gpu.py` (all) |
+| FR-12 | `test_smooth.py` (all), `test_gpu.py::test_smooth_every_voxel_type` |
+| FR-13 | `test_trajectory.py::test_turn_has_the_exact_angle_and_goes_through_the_pivot`, `test_45_degrees_in_mm_is_not_45_degrees_in_voxels`, `test_turn_around_the_center_of_a_sphere_gives_the_same_disk` |
+| FR-14 | `test_trajectory.py::test_sweep_has_the_exact_distance`, `test_path_goes_through_every_key_and_never_jumps` |
+| FR-15 | `test_viewer.py` (all), and by using it |
+| FR-16 | `test_viewer.py` runs on the processor |
 | ER-1 | `test_ex0.py::test_missing_file_gives_an_error` |
 | ER-2 | `test_bad_input.py::test_bad_rows_give_the_row_number`, `test_nan_and_inf_are_rejected`, `test_empty_csv` |
 | ER-4 | `test_ex0.py::test_bad_row_leaves_no_video`, `test_bad_row_keeps_an_old_video` |

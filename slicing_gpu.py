@@ -86,6 +86,10 @@ C_TYPES = {"u1": "unsigned char", "i1": "signed char", "u2": "unsigned short", "
            "u4": "unsigned int", "i4": "int"}
 
 
+def card_name():
+    return cp.cuda.runtime.getDeviceProperties(0)["name"].decode()
+
+
 class GpuVolume:
     # A volume copied once to the card, then cut as many times as needed.
 

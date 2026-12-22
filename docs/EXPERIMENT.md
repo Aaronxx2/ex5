@@ -87,6 +87,26 @@ Cuts per second:
 - The kernel uses 64-bit numbers like NumPy, and gives exactly the same images. In a first test on 60 big cuts, 32-bit numbers were about 2 times faster but changed 101 891 of the 21 million pixels, so we kept 64 bits.
 - For the whole program on MRHead, `--gpu` does not help: `planes_100.csv` takes 1.2 s instead of 1.0 s. The 100 cuts take 0.03 s instead of 0.28 s, but loading CuPy costs more than that. The card is useful for big volumes, or when many cuts are made one after the other.
 
+### Trilinear interpolation and the viewer
+
+`python benchmark.py --gpu --smooth --count 60`, 500³ volume, same computer:
+
+| Planes | NumPy | CUDA | Gain |
+|---|---|---|---|
+| Worst case | 11.6 | 2 505 | 216 |
+| Random | 63.7 | 3 106 | 49 |
+
+The interpolation costs almost nothing on the card, and makes the NumPy version about 4 times slower.
+
+In the viewer (cut, 2D image and 3D view, one run of 90 images, 40 or 20 on the CPU):
+
+| Volume | Card, smooth | CPU, nearest | CPU, smooth |
+|---|---|---|---|
+| MRHead | 85 images/s | not measured | not measured |
+| 500³ | 72 images/s | 23 images/s | 10 images/s |
+
+This is where the card changes something for the user: the image follows the mouse. On the card the cut takes about 1 ms, the rest of the time is the display.
+
 ## What we learned
 
 - The first version was correct but 30 times too slow. The same steps on whole arrays were enough, without changing the algorithm.

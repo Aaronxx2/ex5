@@ -10,9 +10,9 @@ A plane is given by 3 points (an isosceles triangle) or 4 points (an isosceles t
 
 ## Scope
 
-In scope: reading a NRRD volume, checking the shapes, computing the cuts, writing the MP4 video, measuring the speed.
+In scope: reading a NRRD volume, checking the shapes, computing the cuts (on the processor or on an NVIDIA card), making movements of the plane, a viewer to do it live, writing the MP4 video, measuring the speed.
 
-Out of scope: a graphical interface, 3D display, editing the volume, medical analysis, other file formats.
+Out of scope: editing the volume, medical analysis, other file formats.
 
 ## Quick start
 
@@ -41,6 +41,32 @@ python Ex0.py MRHead_1.nrrd planes_100.csv demo.mp4 --gpu
 python benchmark.py --gpu
 ```
 
+`--smooth` mixes the 8 voxels around each point (trilinear interpolation) instead of taking the nearest one.
+
+## The viewer
+
+```powershell
+python -m pip install -r requirements-gui.txt
+python viewer.py MRHead_1.nrrd
+```
+
+![The viewer on MRHead](docs/images/viewer.png)
+
+- **Plane**: click on the image to choose the pivot, then turn the plane with the sliders. The 3D view shows where it is. The mouse wheel zooms.
+- **Turn / Sweep**: turns around the pivot from one angle to another, or moves straight through the volume.
+- **Key planes**: add a few planes, and the program makes a smooth movement between them.
+- **Save CSV** writes the planes for `Ex0.py`, **Save MP4** writes the video. Space starts and stops the movement.
+
+It uses the NVIDIA card when there is one, and the processor otherwise.
+
+The same movements without the window (angles in degrees, distances in mm):
+
+```powershell
+python trajectory.py turn MRHead_1.nrrd turn.csv --pivot 120 100 65 --axis y --start 0 --stop 180 --step 2
+python trajectory.py sweep MRHead_1.nrrd sweep.csv --view x --start -60 --stop 60 --step 1
+python trajectory.py path MRHead_1.nrrd path.csv --keys keys.csv --frames 40
+```
+
 ## CSV format
 
 One plane per row, the same header as the professor's example:
@@ -60,6 +86,8 @@ Coordinates are voxel indices (not millimeters). With 3 points the order is `a, 
 | `Ex0.py` | the demo: NRRD + CSV -> MP4 |
 | `slicing.py` | the checks and the cut (the algorithm) |
 | `slicing_gpu.py` | the same cut as a CUDA kernel, for NVIDIA cards (optional) |
+| `trajectory.py` | makes the movements: turn, sweep, path through key planes |
+| `viewer.py` | the window: live cut, 3D view, movements, saving (optional) |
 | `make_planes.py` | makes CSV files of planes for a volume |
 | `benchmark.py` | measures the cuts per second |
 | `tests/` | the tests, and `slow_slicing.py`, the first loop version kept as a reference |
@@ -75,7 +103,7 @@ Coordinates are voxel indices (not millimeters). With 3 points the order is `a, 
 
 ## Testing
 
-`python -m pytest` runs the 133 tests in a few seconds (the 20 tests of the CUDA version are skipped without an NVIDIA card). They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 177 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 9 tests of the viewer without its packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 
@@ -83,6 +111,7 @@ The tests use volumes where the right answer is known in advance:
 - **voxels that hold their own coordinates**: each pixel tells which voxel was read (`test_coordinates.py`);
 - **the slow version**: the fast NumPy version must give exactly the same images as the loop version that follows the pseudo-code (`test_fast_matches_slow.py`);
 - **the CUDA version** must also give exactly the images of the NumPy version (`test_gpu.py`);
+- **movements**: every plane goes through the pivot, with exactly the angle asked, and a ball cut at every angle keeps the same area (`test_trajectory.py`);
 - **bad inputs and the demo itself**, with real NRRD, CSV and MP4 files (`test_bad_input.py`, `test_ex0.py`).
 
 All the test cases, and the bugs put in on purpose to check that the tests find them: [docs/TESTING.md](docs/TESTING.md).

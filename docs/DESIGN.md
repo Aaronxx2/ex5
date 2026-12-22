@@ -107,10 +107,28 @@ Memory: three `height × width` arrays of float64. For the biggest cut of a 500�
 - **Errors**: all the shapes are checked before the first frame. The video is written to `name.tmp.mp4` and renamed at the end, so an error never leaves a broken video and never replaces an old one.
 - `--fps` is the playback speed of the video only. It has nothing to do with the speed of the cuts.
 
-## 8. Ideas we did not keep
+## 8. The CUDA version
+
+`slicing_gpu.py` contains a kernel in C: the loop version without its two loops. The card starts one thread per pixel, and each thread does the steps of section 4 for its own row and column. Two threads never write the same pixel, so they do not have to wait for each other.
+
+- The volume is copied once to the card. For each cut, only the points go to the card and only the image comes back.
+- The checks of the shape stay in Python (`check_shape`), so both versions reject the same shapes.
+- `--fmad=false`: by default the compiler does `a * b + c` in one step, with one rounding instead of two. It is more precise, but different from NumPy. Without it, and with 64-bit numbers, the images are exactly the same.
+
+**Trilinear interpolation** (`--smooth`): the 8 voxels around the point are mixed along x (4 values), then y (2 values), then z (1 value). It was too slow on the processor (12 cuts per second on 500³), the card makes it possible live.
+
+## 9. The movements
+
+`trajectory.py` describes a plane by its center, its size, and a rotation matrix whose columns are the directions right, down and forward.
+
+- **Everything is in mm.** In MRHead a voxel is 1 × 1 × 1.3 mm. A plane at 45° in the head is at about 52° when it is counted in voxels. So the turns are computed in mm, and only the 4 corners are changed to voxel indices at the end. A rectangle in mm becomes a parallelogram in voxels: its opposite sides are still equal, so the professor's algorithm accepts it.
+- **Turn**: the matrix is multiplied by a rotation around the axis (Rodrigues' formula). The center does not move, so every plane goes through the pivot.
+- **Path**: between two key planes, there is always one axis and one angle that go from the first direction to the second. The plane turns around this axis little by little, with `t²(3 - 2t)` to start and stop slowly.
+- The pixels of a cut are 1 voxel wide, not 1 mm. The viewer and its videos stretch the image to the real proportions; `Ex0.py` does not, it keeps the pixels of the professor's algorithm.
+
+## 10. Ideas we did not keep
 
 | Idea | Why not |
 |---|---|
 | Plane equation `ax + by + cz + d = 0`, keep the voxels where `z` is an integer (my first idea) | gives a list of points, not an image; misses most of the plane when it is tilted; fails when `c = 0` |
-| Trilinear interpolation (mix of the 8 voxels around `p`) | smoother image but 8 reads per pixel, and not needed by the exercise |
 | float32 instead of float64 | a little faster, but the rounding would no longer be exactly the same as the reference version |

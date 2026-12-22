@@ -69,7 +69,7 @@ Bugs found by the tests in the real code:
 | `test_coordinates.py::test_csv_points_are_put_in_the_order_of_extract_slice` | 3 points, then 4 points | (a, b, c) becomes (a, a, b, c), (a1, b, a2, c) becomes (a1, a2, b, c) | FR-3 |
 | `test_coordinates.py::test_professor_trapezoid_is_valid_side_by_side` | row 5 of the professor's example | accepted (two sides of 502.5) | FR-3 |
 | `test_fast_matches_slow.py` (3 tests) | 110 random and 36 turning planes, 2 memory orders | exactly the same images | FR-4, NFR-1 |
-| `test_gpu.py` (9 tests, skipped without an NVIDIA card) | random and turning planes, 7 voxel types, big images, bad shape, the same video with `--gpu` | exactly the images of the NumPy version | FR-4, NFR-1 |
+| `test_gpu.py` (10 tests, skipped without an NVIDIA card) | random and turning planes, 7 voxel types, nearest and smooth, big images, bad shape, the same video with `--gpu` | exactly the images of the NumPy version | FR-4, NFR-1 |
 | `test_bad_input.py::test_bad_shapes_are_rejected` | 9 bad shapes: coincident points, `b = c`, flat triangle, unequal sides, small base too big, bent trapezoid, nan, inf | error with the reason | FR-2, FR-3, ER-3 |
 | `test_bad_input.py::test_almost_isosceles_is_accepted` | sides differ by 0.0005 | accepted | FR-2 |
 | `test_bad_input.py::test_just_not_isosceles_is_rejected` | sides differ by 0.002 | rejected | FR-2 |
@@ -86,8 +86,12 @@ Bugs found by the tests in the real code:
 | `test_ex0.py::test_same_value_same_gray_in_every_frame` | value 100 in two images with different maximums | same gray 127 in both | FR-9 |
 | `test_ex0.py::test_small_image_is_in_the_middle_of_a_black_frame` | 2 × 4 image, 16 × 16 frame | image in the middle, the rest black | FR-10 |
 | `test_make_planes.py::test_written_csv_is_read_back_by_ex0` | 12 turning planes, 12 random planes | `Ex0.py` reads 12 rows back and every shape is valid | FR-2, FR-3 |
+| `test_smooth.py` (4 tests) | volume that grows regularly, points on the voxels, random volumes | the exact value between the voxels, same as nearest on the voxels, never outside the range | FR-12 |
+| `test_trajectory.py` (12 tests) | turns, sweeps and paths in voxels of 1 × 1 × 1.3 mm, a ball of 12 mm | exact angles and distances in mm, planes through the pivot, the disk keeps its area at every angle | FR-13, FR-14 |
+| `test_viewer.py` (7 tests, without a screen) | click on the only bright voxel, turn, path, CSV, MP4 | this voxel becomes the pivot, the files contain the movement | FR-15 |
 
 ## Not tested automatically
 
+- The 3D view of the viewer and how the window looks: checked by using it.
 - The video itself after MP4 compression (FR-9, FR-10): checked by watching the videos in `demo/`. The frames before compression are tested.
 - The speed (NFR-1): measured with `benchmark.py` and `Ex0.py`, see [EXPERIMENT.md](EXPERIMENT.md). A speed test in pytest would depend on the computer.

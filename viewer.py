@@ -1,0 +1,668 @@
+# The viewer: cuts a volume live, prepares movements and saves them as CSV or MP4.
+# Needs: python -m pip install -r requirements-gui.txt (and requirements-gpu.txt for the card)
+#
+#   python viewer.py MRHead_1.nrrd
+#
+# This file only contains the window. The planes and the movements come from trajectory.py,
+# the cuts from slicing_gpu.py (NVIDIA card) or slicing.py (any computer).
+
+import argparse
+import sys
+import time
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pyqtgraph as pg
+import pyqtgraph.opengl as gl
+from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QColor, QKeySequence, QMatrix4x4, QPalette
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+                               QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget, QMainWindow,
+                               QMessageBox, QProgressDialog, QPushButton, QSlider, QSpinBox, QSplitter,
+                               QTabWidget, QVBoxLayout, QWidget)
+
+from Ex0 import load_volume, save_video
+from make_planes import write_planes
+from slicing import check_shape, extract_slice, four_points
+from trajectory import View, corners, full_size, path, read_spacing, start_turn, sweep, turn_around
+
+ACCENT = "#ffb454"
+
+
+# ---- Without the window: also used by the tests ----
+
+class CpuVolume:
+    # Same use as GpuVolume in slicing_gpu.py, for a computer without an NVIDIA card.
+    def __init__(self, volume):
+        self.volume = volume
+
+    def extract_slice(self, *points, smooth=False):
+        return extract_slice(self.volume, *points, smooth=smooth)
+
+
+def open_on_best_device(volume, cpu=False):
+    # Returns (volume ready to cut, name of the device).
+    if not cpu:
+        try:
+            from slicing_gpu import GpuVolume, card_name
+            on_card = GpuVolume(volume)
+            on_card.extract_slice([0, 0, 0], [0, 1, 0], [1, 0, 0], [1, 1, 0])  # compiles the kernel
+            return on_card, card_name()
+        except Exception as error:
+            # No CuPy, no card, not enough memory, type of voxel not supported...: the CPU always works.
+            print(f"The graphics card is not used: {error}", file=sys.stderr)
+    return CpuVolume(volume), "CPU"
+
+
+def gray_limits(volume):
+    # Black and white levels that show the inside well: a few very bright voxels must not
+    # make everything else dark, so white is under the brightest 0.5% of the voxels.
+    sample = volume.ravel(order="K")[::max(1, volume.size // 500_000)]
+    low = min(0.0, float(sample.min()))
+    inside = sample[sample > low]
+    high = float(np.percentile(inside, 99.5)) if inside.size else low + 1
+    return low, max(high, low + 1e-6)
+
+
+def to_gray(image, low, high):
+    # float32 is enough for 256 grays, and a big image has a million pixels.
+    gray = image.astype(np.float32)
+    gray -= low
+    gray *= 255 / max(high - low, 1e-6)
+    return np.clip(gray, 0, 255, out=gray).astype(np.uint8)
+
+
+def pixel_size(view, spacing):
+    # Width and height of a pixel of the cut, in mm. They are not the same when the voxels
+    # are not cubes: the cut moves by 1 voxel, which is not the same distance in every direction.
+    a1, a2, b, c, dab, dbc = check_shape(*four_points(corners(view, spacing)))
+    return view.size / dbc, view.size / dab
+
+
+def to_square(image, view, spacing, pixels):
+    # The cut as an image of pixels x pixels with the real proportions (nearest pixel).
+    width, height = pixel_size(view, spacing)
+    position = (np.arange(pixels) + 0.5) / pixels * view.size  # mm from the corner
+    rows = np.clip(np.round(position / height - 1), 0, image.shape[0] - 1).astype(int)  # row y is at y + 1
+    cols = np.clip(np.round(position / width), 0, image.shape[1] - 1).astype(int)
+    return image[np.ix_(rows, cols)]
+
+
+def surface_points(volume, level, count=9000):
+    # Voxels on the outside of the object, for the 3D view: brighter than `level`, the first
+    # or the last ones on a line along x, y or z.
+    step = [max(1, s // 90) for s in volume.shape]
+    solid = np.asarray(volume[::step[0], ::step[1], ::step[2]]) > level
+    outside = np.zeros_like(solid)
+    for axis in range(3):
+        for side in (solid, np.flip(solid, axis)):
+            first = np.zeros_like(solid)
+            has_one = side.any(axis=axis, keepdims=True)
+            np.put_along_axis(first, side.argmax(axis=axis, keepdims=True), has_one, axis=axis)
+            outside |= first if side is solid else np.flip(first, axis)
+    points = np.argwhere(outside) * step
+    if len(points) > count:
+        points = points[np.random.default_rng(0).choice(len(points), count, replace=False)]
+    return points
+
+
+# ---- The window ----
+
+class Number(QWidget):
+    # A slider and a number box that always show the same value.
+    changed = Signal(float)
+
+    def __init__(self, low, high, value=0.0, step=1.0, unit="", decimals=1):
+        super().__init__()
+        self.slider = QSlider(Qt.Horizontal)
+        self.box = QDoubleSpinBox(decimals=decimals, suffix=unit, singleStep=step, keyboardTracking=False)
+        self.box.setMinimumWidth(92)
+        self.scale = 10 ** decimals
+        self.set_range(low, high, value)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.slider, 1)
+        layout.addWidget(self.box)
+        self.slider.valueChanged.connect(lambda v: self.box.setValue(v / self.scale))
+        self.box.valueChanged.connect(self._box_changed)
+
+    def _box_changed(self, value):
+        self.slider.blockSignals(True)
+        self.slider.setValue(round(value * self.scale))
+        self.slider.blockSignals(False)
+        self.changed.emit(value)
+
+    def set_range(self, low, high, value):
+        # Does not send `changed`.
+        self.blockSignals(True)
+        self.box.setRange(low, high)
+        self.slider.setRange(round(low * self.scale), round(high * self.scale))
+        self.box.setValue(value)
+        self.slider.setValue(round(value * self.scale))
+        self.blockSignals(False)
+
+    def value(self):
+        return self.box.value()
+
+    def set_value(self, value):
+        # Does not send `changed`: used when several numbers change at the same time.
+        self.set_range(self.box.minimum(), self.box.maximum(), value)
+
+
+class Scene3D(gl.GLViewWidget):
+    # The box of the volume, its surface as points, and the plane with its image inside.
+
+    def __init__(self):
+        super().__init__()
+        self.setBackgroundColor("#14171c")
+        self.setMinimumSize(320, 260)
+        self.plane = None
+
+    def set_volume(self, volume, spacing, level):
+        self.clear()
+        self.spacing = spacing
+        self.middle = (np.array(volume.shape) - 1) / 2
+        half = self.middle * spacing
+        # y goes down in the image (top of the head at y = 0), so it also goes down here.
+        self.world = QMatrix4x4(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1)
+
+        points = (surface_points(volume, level) - self.middle) * spacing
+        cloud = gl.GLScatterPlotItem(pos=points.astype(np.float32), color=(0.55, 0.65, 0.8, 0.35), size=2)
+        self.add(cloud)
+
+        signs = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])
+        edges = [(i, j) for i in range(8) for j in range(i) if np.sum(signs[i] != signs[j]) == 1]
+        lines = np.array([signs[k] * half for edge in edges for k in edge])
+        self.add(gl.GLLinePlotItem(pos=lines, color=(0.6, 0.65, 0.7, 0.5), width=1, mode="lines", antialias=True))
+        # One color per axis, starting from the voxel (0, 0, 0): x red, y green, z blue.
+        for k, color in enumerate([(1, 0.35, 0.35, 1), (0.4, 0.9, 0.4, 1), (0.4, 0.6, 1, 1)]):
+            end = -half.copy()
+            end[k] = half[k]
+            self.add(gl.GLLinePlotItem(pos=np.array([-half, end]), color=color, width=2.5, antialias=True))
+
+        self.plane = gl.GLImageItem(np.zeros((2, 2, 4), dtype=np.ubyte))
+        self.plane.setGLOptions("translucent")
+        self.addItem(self.plane)
+        self.border = gl.GLLinePlotItem(pos=np.zeros((5, 3)), color=QColor(ACCENT), width=2, antialias=True)
+        self.add(self.border)
+        # From the same side as the image: a plane facing z is seen with x to the right.
+        self.setCameraPosition(distance=3.6 * float(np.linalg.norm(half)), elevation=18, azimuth=-60)
+
+    def add(self, item):
+        item.setTransform(self.world)
+        self.addItem(item)
+
+    def show_plane(self, view, image, size):
+        # This view is small: 1 pixel out of 2 or 3 is enough for a big image.
+        jump = max(1, round(max(image.shape) / 400))
+        image, size = image[::jump, ::jump], (size[0] * jump, size[1] * jump)
+        rgba = np.empty((image.shape[1], image.shape[0], 4), dtype=np.ubyte)  # x first
+        rgba[..., :3] = image.T[..., None]
+        rgba[..., 3] = np.where(image.T > 0, 255, 25)  # the black part lets see behind
+        self.plane.setData(rgba)
+        right, down = view.turn[:, 0], view.turn[:, 1]
+        corner = (view.center - self.middle) * self.spacing - (right + down) * view.size / 2
+        columns = [right * size[0], down * size[1], view.turn[:, 2], corner]
+        place = QMatrix4x4(*[float(columns[j][i]) for i in range(3) for j in range(4)], 0, 0, 0, 1)
+        self.plane.setTransform(self.world * place)
+        side_u, side_v = right * view.size, down * view.size
+        self.border.setData(pos=np.array([corner, corner + side_u, corner + side_u + side_v, corner + side_v, corner]))
+
+
+class Viewer(QMainWindow):
+    def __init__(self, cpu=False):
+        super().__init__()
+        self.cpu = cpu
+        self.cutter = None  # no volume yet
+        self.views = []  # the movement, one view per image
+        self.keys = []
+        self.setWindowTitle("Volume cutter")
+        self.resize(1360, 860)
+        self.setAcceptDrops(True)
+
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.next_frame)
+
+        right = QSplitter(Qt.Vertical)
+        self.scene = Scene3D()
+        right.addWidget(self.scene)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.make_plane_tab(), "Plane")
+        self.tabs.addTab(self.make_movement_tab(), "Turn / Sweep")
+        self.tabs.addTab(self.make_keys_tab(), "Key planes")
+        right.addWidget(self.tabs)
+        right.setStretchFactor(0, 1)
+
+        self.body = QSplitter(Qt.Horizontal)
+        self.body.addWidget(self.make_image_panel())
+        self.body.addWidget(right)
+        self.body.setStretchFactor(0, 1)
+        self.body.setSizes([900, 460])
+        self.setCentralWidget(self.body)
+        self.body.setEnabled(False)
+
+        self.make_actions()
+        self.message = QLabel("Open a .nrrd file, or drop it here.")
+        self.speed = QLabel()
+        self.statusBar().addWidget(self.message, 1)
+        self.statusBar().addPermanentWidget(self.speed)
+
+    # -- Building the window
+
+    def make_actions(self):
+        bar = self.addToolBar("File")
+        bar.setMovable(False)
+
+        def action(text, shortcut, function, on=False):
+            item = QAction(text, self)
+            item.setShortcut(QKeySequence(shortcut))
+            item.setToolTip(f"{text} ({shortcut})")
+            item.triggered.connect(lambda: self.guard(function))
+            item.setEnabled(on)
+            bar.addAction(item)
+            return item
+
+        action("Open volume", "Ctrl+O", self.ask_volume, on=True)
+        self.save_actions = [action("Save CSV", "Ctrl+S", self.ask_csv), action("Save MP4", "Ctrl+M", self.ask_mp4)]
+
+    def make_image_panel(self):
+        self.picture = pg.GraphicsLayoutWidget()
+        self.picture.setBackground("#000000")
+        self.area = self.picture.addViewBox(lockAspect=True, invertY=True, enableMenu=False)
+        self.item = pg.ImageItem(axisOrder="row-major")
+        self.area.addItem(self.item)
+        # The pivot is always in the middle of the plane.
+        self.cross = pg.TargetItem(pos=(0, 0), size=16, movable=False, pen=pg.mkPen(ACCENT, width=1.5),
+                                   brush=pg.mkBrush(0, 0, 0, 0))
+        self.area.addItem(self.cross)
+        self.picture.scene().sigMouseClicked.connect(self.image_clicked)
+
+        self.play = QPushButton("Play")
+        self.play.setCheckable(True)
+        self.play.setShortcut(QKeySequence("Space"))
+        self.play.toggled.connect(self.set_playing)
+        self.time = QSlider(Qt.Horizontal)
+        self.time.valueChanged.connect(self.show_frame)
+        self.frame_text = QLabel("No movement")
+        self.fps = QSpinBox(minimum=1, maximum=60, value=20, suffix=" fps")
+        self.fps.valueChanged.connect(lambda fps: self.timer.setInterval(round(1000 / fps)))
+        line = QHBoxLayout()
+        for widget in (self.play, self.time, self.frame_text, self.fps):
+            line.addWidget(widget, 1 if widget is self.time else 0)
+        self.set_views([])
+
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.addWidget(self.picture, 1)
+        layout.addLayout(line)
+        return panel
+
+    def make_plane_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+
+        where = QGroupBox("Pivot (click on the image to choose it)")
+        form = QFormLayout(where)
+        self.pivot = [Number(0, 1) for _ in range(3)]
+        for name, box in zip("xyz", self.pivot):
+            form.addRow(f"{name} (voxel)", box)
+        self.depth = Number(-100, 100, unit=" mm")
+        self.depth.setToolTip("Moves the plane forward or backward, from the pivot")
+        form.addRow("Depth", self.depth)
+
+        how = QGroupBox("Direction")
+        form = QFormLayout(how)
+        self.faces = QComboBox()
+        for axis in "xyz":
+            self.faces.addItem(f"Facing {axis}", axis)
+        self.faces.setCurrentIndex(2)
+        self.yaw, self.pitch, self.roll = [Number(-180, 180, unit="°") for _ in range(3)]
+        form.addRow("Start", self.faces)
+        form.addRow("Yaw (left-right)", self.yaw)
+        form.addRow("Pitch (up-down)", self.pitch)
+        form.addRow("Roll", self.roll)
+
+        look = QGroupBox("Image")
+        form = QFormLayout(look)
+        self.size_box = Number(1, 100, unit=" mm")
+        self.black, self.white = Number(0, 1), Number(0, 1)
+        self.smooth = QCheckBox("Smooth (mix the 8 nearest voxels)")
+        form.addRow("Plane size", self.size_box)
+        form.addRow("Black level", self.black)
+        form.addRow("White level", self.white)
+        form.addRow(self.smooth)
+
+        for number in (*self.pivot, self.depth, self.yaw, self.pitch, self.roll, self.size_box):
+            number.changed.connect(self.plane_changed)
+        for number in (self.black, self.white):
+            number.changed.connect(self.redraw)
+        self.smooth.toggled.connect(self.redraw)
+        self.faces.currentIndexChanged.connect(self.reset_direction)
+
+        for group in (where, how, look):
+            layout.addWidget(group)
+        layout.addStretch(1)
+        return page
+
+    def make_movement_tab(self):
+        page = QWidget()
+        form = QFormLayout(page)
+        self.movement = QComboBox()
+        self.movement.addItems(["Turn around the pivot", "Sweep through the volume"])
+        self.axis = QComboBox()
+        for text, axis in [("Vertical of the image", "vertical"), ("Horizontal of the image", "horizontal"),
+                           ("x axis of the volume", "x"), ("y axis of the volume", "y"), ("z axis of the volume", "z")]:
+            self.axis.addItem(text, axis)
+        self.first, self.last, self.step = [QDoubleSpinBox(decimals=2, minimum=-3600, maximum=3600) for _ in range(3)]
+        self.step.setMinimum(0.01)
+        make = QPushButton("Make the movement")
+        make.clicked.connect(lambda: self.guard(self.make_movement))
+        note = QLabel("The movement starts from the plane of the first tab. It counts from this plane: "
+                      "0 is the plane itself.")
+        note.setWordWrap(True)
+        form.addRow("Movement", self.movement)
+        form.addRow("Axis", self.axis)
+        form.addRow("From", self.first)
+        form.addRow("To", self.last)
+        form.addRow("Step", self.step)
+        form.addRow(make)
+        form.addRow(note)
+        self.movement.currentIndexChanged.connect(self.movement_changed)
+        self.movement_changed(0)
+        return page
+
+    def make_keys_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        note = QLabel("Add the plane you see, move it, add it again... The path goes smoothly from one to the next.")
+        note.setWordWrap(True)
+        self.key_list = QListWidget()
+        self.key_list.itemClicked.connect(lambda item: self.show_view(self.keys[self.key_list.row(item)]))
+        add, remove = QPushButton("Add this plane"), QPushButton("Remove")
+        add.clicked.connect(self.add_key)
+        remove.clicked.connect(self.remove_key)
+        buttons = QHBoxLayout()
+        buttons.addWidget(add)
+        buttons.addWidget(remove)
+        self.between = QSpinBox(minimum=1, maximum=1000, value=40)
+        self.make_path_button = QPushButton("Make the path")
+        self.make_path_button.setEnabled(False)
+        self.make_path_button.clicked.connect(lambda: self.guard(self.make_path))
+        form = QFormLayout()
+        form.addRow("Images between two planes", self.between)
+        layout.addWidget(note)
+        layout.addWidget(self.key_list, 1)
+        layout.addLayout(buttons)
+        layout.addLayout(form)
+        layout.addWidget(self.make_path_button)
+        return page
+
+    # -- Opening a volume
+
+    def guard(self, function, *args):
+        # Runs a command of the user, and shows its error instead of stopping the program.
+        try:
+            return function(*args)
+        except Exception as error:
+            QMessageBox.warning(self, "Volume cutter", str(error) or type(error).__name__)
+
+    def open_volume(self, nrrd_path):
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            volume = load_volume(nrrd_path)
+            spacing = read_spacing(nrrd_path)
+            cutter, device = open_on_best_device(volume, self.cpu)
+            low, high = gray_limits(volume)
+            self.scene.set_volume(volume, spacing, low + 0.15 * (high - low))
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.cutter, self.device, self.spacing, self.name = cutter, device, spacing, Path(nrrd_path).stem
+        self.set_views([])
+        self.keys.clear()
+        self.show_keys()
+
+        diagonal = full_size(volume.shape, spacing)
+        for box, size in zip(self.pivot, volume.shape):
+            box.set_range(0, size - 1, (size - 1) / 2)
+        self.depth.set_range(-diagonal / 2, diagonal / 2, 0)
+        self.size_box.set_range(min(5, diagonal), diagonal, diagonal)
+        top = max(high, float(volume.max()))
+        self.black.set_range(min(low, float(volume.min())), top, low)
+        self.white.set_range(min(low, float(volume.min())), top, high)
+        self.smooth.blockSignals(True)
+        self.smooth.setChecked(device != "CPU")  # too slow to follow the mouse on the CPU
+        self.smooth.blockSignals(False)
+
+        self.body.setEnabled(True)
+        for action in self.save_actions:
+            action.setEnabled(True)
+        size = " x ".join(str(s) for s in volume.shape)
+        voxel = " x ".join(f"{s:.3g}" for s in spacing)
+        self.message.setText(f"{Path(nrrd_path).name}   {size} voxels of {voxel} mm, {volume.dtype}")
+        self.setWindowTitle(f"{Path(nrrd_path).name} - Volume cutter")
+        self.reset_direction()
+        # The corners of the plane are outside the volume: no need to see them.
+        side = 0.75 * diagonal
+        self.area.setRange(QRectF(-side / 2, -side / 2, side, side), padding=0)
+
+    def ask_volume(self):
+        name, _ = QFileDialog.getOpenFileName(self, "Open a volume", "", "Volumes (*.nrrd)")
+        if name:
+            self.open_volume(Path(name))
+
+    def dragEnterEvent(self, event):
+        if any(url.toLocalFile().lower().endswith(".nrrd") for url in event.mimeData().urls()):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        files = [url.toLocalFile() for url in event.mimeData().urls()]
+        self.guard(self.open_volume, Path(next(f for f in files if f.lower().endswith(".nrrd"))))
+
+    # -- Showing a plane
+
+    def chosen_view(self):
+        # The plane described by the first tab.
+        turn = start_turn(self.faces.currentData(), self.yaw.value(), self.pitch.value(), self.roll.value())
+        pivot = np.array([box.value() for box in self.pivot])
+        center = pivot + self.depth.value() * turn[:, 2] / self.spacing
+        return View(center, turn, self.size_box.value())
+
+    def plane_changed(self):
+        if self.cutter is not None:
+            self.play.setChecked(False)
+            self.show_view(self.chosen_view())
+
+    def reset_direction(self):
+        for number in (self.yaw, self.pitch, self.roll):
+            number.set_value(0)
+        self.plane_changed()
+
+    def show_view(self, view):
+        self.view = view
+        self.redraw()
+
+    def cut(self, view):
+        return self.cutter.extract_slice(*four_points(corners(view, self.spacing)), smooth=self.smooth.isChecked())
+
+    def redraw(self):
+        if self.cutter is None:
+            return
+        start = time.perf_counter()
+        image = self.cut(self.view)
+        self.speed.setText(f"{self.device}   cut: {(time.perf_counter() - start) * 1000:.1f} ms")
+        gray = to_gray(image, self.black.value(), self.white.value())
+        width, height = pixel_size(self.view, self.spacing)
+        self.item.setImage(gray, autoLevels=False, levels=(0, 255))
+        # In mm from the pivot. Pixel (0, 0) is one step under the corner (see slicing.py).
+        half = self.view.size / 2
+        self.item.setRect(QRectF(-half - width / 2, -half + height / 2, gray.shape[1] * width, gray.shape[0] * height))
+        self.scene.show_plane(self.view, gray, (width, height))
+
+    def image_clicked(self, event):
+        if self.cutter is None or event.button() != Qt.LeftButton:
+            return
+        position = self.area.mapSceneToView(event.scenePos())
+        self.move_pivot(position.x(), position.y())
+
+    def move_pivot(self, right, down):
+        # The point of the image at (right, down) mm from the middle becomes the pivot.
+        moved = right * self.view.turn[:, 0] + down * self.view.turn[:, 1]
+        point = self.view.center + moved / self.spacing
+        if self.play.isChecked() or np.any(point < 0) or np.any(point > [b.box.maximum() for b in self.pivot]):
+            return  # outside the volume
+        for box, value in zip(self.pivot, point):
+            box.set_value(value)
+        self.depth.set_value(0)
+        self.plane_changed()
+
+    # -- Movements
+
+    def movement_changed(self, index):
+        turn = index == 0
+        self.axis.setEnabled(turn)
+        for box, value in zip((self.first, self.last, self.step), (0, 180, 2) if turn else (-60, 60, 1)):
+            box.setSuffix("°" if turn else " mm")
+            box.setValue(value)
+
+    def make_movement(self):
+        view, numbers = self.chosen_view(), [box.value() for box in (self.first, self.last, self.step)]
+        if self.movement.currentIndex() == 0:
+            views = turn_around(view, self.axis.currentData(), *numbers)
+        else:
+            views = sweep(view, *numbers, self.spacing)
+        self.set_views(views)
+        self.play.setChecked(True)
+
+    def add_key(self):
+        self.keys.append(replace(self.view))
+        self.show_keys()
+
+    def remove_key(self):
+        row = self.key_list.currentRow()
+        if row >= 0:
+            del self.keys[row]
+            self.show_keys()
+
+    def show_keys(self):
+        self.key_list.clear()
+        for i, key in enumerate(self.keys, start=1):
+            place = ", ".join(f"{value:.0f}" for value in key.center)
+            self.key_list.addItem(f"{i}.  center ({place}), {key.size:.0f} mm")
+        self.make_path_button.setEnabled(len(self.keys) >= 2)
+
+    def make_path(self):
+        self.set_views(path(self.keys, self.between.value()))
+        self.play.setChecked(True)
+
+    def set_views(self, views):
+        self.play.setChecked(False)
+        self.views = views
+        self.time.blockSignals(True)
+        self.time.setRange(0, max(0, len(views) - 1))
+        self.time.setValue(0)
+        self.time.blockSignals(False)
+        for widget in (self.play, self.time):
+            widget.setEnabled(len(views) > 1)
+        self.frame_text.setText(f"1 / {len(views)}" if views else "No movement")
+        if views:
+            self.show_view(views[0])
+
+    def show_frame(self, i):
+        self.frame_text.setText(f"{i + 1} / {len(self.views)}")
+        self.show_view(self.views[i])
+
+    def next_frame(self):
+        self.time.setValue((self.time.value() + 1) % len(self.views))
+
+    def set_playing(self, playing):
+        self.play.setText("Pause" if playing else "Play")
+        if playing:
+            self.timer.start(round(1000 / self.fps.value()))
+        else:
+            self.timer.stop()
+
+    # -- Saving
+
+    def views_to_save(self):
+        return self.views or [self.view]
+
+    def ask_file(self, title, extension):
+        self.play.setChecked(False)
+        name, _ = QFileDialog.getSaveFileName(self, title, f"{self.name}.{extension}", f"*.{extension}")
+        return Path(name) if name else None
+
+    def ask_csv(self):
+        csv_path = self.ask_file("Save the planes for Ex0.py", "csv")
+        if csv_path:
+            self.save_csv(csv_path)
+
+    def save_csv(self, csv_path):
+        views = self.views_to_save()
+        write_planes(csv_path, [corners(view, self.spacing) for view in views])
+        self.message.setText(f"Saved {len(views)} planes: {csv_path}")
+
+    def ask_mp4(self):
+        mp4_path = self.ask_file("Save the video", "mp4")
+        if mp4_path:
+            self.save_mp4(mp4_path)
+
+    def save_mp4(self, mp4_path):
+        # Same images as on the screen: real proportions, and the chosen black and white levels.
+        views = self.views_to_save()
+        biggest = max(view.size for view in views)
+        pixels = min(1024, max(64, int(np.ceil(biggest / self.spacing.min() / 16)) * 16))  # multiple of 16, see Ex0.py
+        progress = QProgressDialog("Saving the video...", "Cancel", 0, len(views), self)
+        progress.setWindowModality(Qt.WindowModal)
+
+        class Cancelled(Exception):
+            pass
+
+        def frames():
+            for i, view in enumerate(views):
+                progress.setValue(i)
+                if progress.wasCanceled():
+                    raise Cancelled
+                image = to_square(self.cut(view), view, self.spacing, pixels)
+                yield to_gray(image, self.black.value(), self.white.value())
+
+        try:
+            save_video(mp4_path, frames(), self.fps.value())
+            self.message.setText(f"Saved {len(views)} images: {mp4_path}")
+        except Cancelled:
+            self.message.setText("Video cancelled, nothing was saved.")
+        finally:
+            progress.close()
+
+
+def dark_theme(app):
+    app.setStyle("Fusion")
+    colors = {QPalette.Window: "#1d2127", QPalette.WindowText: "#dfe3e8", QPalette.Base: "#14171c",
+              QPalette.AlternateBase: "#1d2127", QPalette.Text: "#dfe3e8", QPalette.Button: "#2a2f37",
+              QPalette.ButtonText: "#dfe3e8", QPalette.Highlight: ACCENT, QPalette.HighlightedText: "#14171c",
+              QPalette.ToolTipBase: "#2a2f37", QPalette.ToolTipText: "#dfe3e8"}
+    palette = QPalette()
+    for role, color in colors.items():
+        palette.setColor(role, QColor(color))
+    for role in (QPalette.Text, QPalette.WindowText, QPalette.ButtonText):
+        palette.setColor(QPalette.Disabled, role, QColor("#6b727c"))
+    app.setPalette(palette)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Cut a volume live and prepare movements.")
+    parser.add_argument("nrrd_file", type=Path, nargs="?")
+    parser.add_argument("--cpu", action="store_true", help="do not use the graphics card")
+    args = parser.parse_args(argv)
+
+    app = QApplication(sys.argv[:1])
+    dark_theme(app)
+    window = Viewer(args.cpu)
+    window.show()
+    if args.nrrd_file:
+        window.guard(window.open_volume, args.nrrd_file)
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,4 @@
+-r requirements.txt
+PySide6_Essentials
+pyqtgraph
+PyOpenGL
