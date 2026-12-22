@@ -54,7 +54,7 @@ Alternative 2a: a file is missing or a row is wrong. The system prints the error
 |---|---|---|
 | FR-1 | The system shall read a 3D NRRD volume of unsigned 8, 16 or 32-bit integers, with x as the first index. | Assignment |
 | FR-2 | The system shall accept a triangle `(a, b, c)` only if `abs(dist(a,b) - dist(a,c)) < EPS` and the 3 points are not on one line. | Assignment, line check is my choice |
-| FR-3 | The system shall accept a trapezoid `(a1, a2, b, c)` only if `abs(dist(a1,b) - dist(a2,c)) < EPS`, `dist(a1,a2) <= dist(b,c)`, and the 4 points are on one plane (within EPS). | Assignment |
+| FR-3 | The system shall accept a trapezoid `(a1, a2, b, c)` only if `abs(dist(a1,b) - dist(a2,c)) < EPS`, `dist(a1,a2) <= dist(b,c)`, the 4 points are on one plane, and the bases are parallel and in the same direction (within EPS). | Assignment, the check of the bases is my choice |
 | FR-4 | The system shall compute the image E with the professor's row-by-row algorithm. | Assignment |
 | FR-5 | A position outside the volume shall give the value 0 (black). A position is inside if every coordinate is between 0 and size − 1. | Assignment, border is my choice |
 | FR-6 | A position shall be rounded to the nearest voxel; exactly .5 rounds up. | My choice |
