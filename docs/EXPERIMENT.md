@@ -25,10 +25,14 @@ The numbers change by about 10% from one run to the next; for the cloud machine 
 
 ![Every 12th frame of random_100.mp4](images/random.png)
 
+[`demo/key_planes.mp4`](../demo/key_planes.mp4) (matala 5, made by `make_demo.py`): 251 smooth images in 10 seconds, through the 6 key planes of `demo/keys.csv`. The first 5:
+
+![The key planes of the video](images/key_planes.png)
+
 What we see:
 
 - The anatomy is in the right place and continuous from one frame to the next in the turning video, so the planes are followed in the CSV order.
-- The images are rather dark: the gray scale goes up to the brightest voxel of the volume (279), while almost all voxels are under 153. This keeps the same gray for the same value in every frame (see DESIGN.md, section 7).
+- In the first two videos, the images are rather dark: the gray scale goes up to the brightest voxel of the volume (279), while almost all voxels are under 153. This keeps the same gray for the same value in every frame (see DESIGN.md, section 7).
 - The triangles of `random_100.mp4` look a little stretched vertically. This is the algorithm: each row moves by 1 along the side, not straight down (DESIGN.md, section 5).
 - `professor_example.csv` stops at row 4: this triangle does not have two equal sides (DATASET.md).
 
@@ -82,6 +86,8 @@ Cuts per second:
 | 500³ | 46 | 2 642 | 57 | 194 | 5 142 | 27 |
 | 1000³ | 11 | 768 | 69 | 34 | 2 310 | 68 |
 
+![The same numbers for the worst case, as a graph](images/speed.png)
+
 - The speed on the card changes from one run to the next: 4 more runs at 500³ gave 2 743 to 3 076 cuts per second for the worst case, and 5 076 to 5 533 for the random planes.
 - The bigger the volume, the bigger the gain. Under about 64³ there is almost no gain: starting the kernel takes longer than the cut.
 - The NumPy version uses one core of the processor, so this is not a comparison with the best possible CPU version.
@@ -96,6 +102,10 @@ Cuts per second:
 |---|---|---|---|
 | Worst case | 11.6 | 2 505 | 216 |
 | Random | 63.7 | 3 106 | 49 |
+
+![The same cut with the nearest voxel and with the smooth cut](images/smooth.png)
+
+With the nearest voxel, tilted edges have steps like stairs (the skull, the dark ventricle). The mix of 8 voxels removes most of them; it also removes a little of the noise, and it does not add any detail.
 
 The interpolation costs almost nothing on the card, and makes the NumPy version about 4 times slower.
 

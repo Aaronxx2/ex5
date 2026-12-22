@@ -12,12 +12,24 @@ In matala 5 the volume can be explored live: click on a point, turn the plane ar
 
 | | Matala 1 | Matala 5 |
 |---|---|---|
-| Speed, 500³ volume, worst case | 45 cuts per second (NumPy) | about 2 800 cuts per second on an NVIDIA card (CUDA), **60 times faster, exactly the same images** |
+| Speed, 500³ volume, worst case | 45 cuts per second (NumPy) | about 2 800 cuts per second on an NVIDIA card (CUDA), **about 60 times faster, exactly the same images** |
 | Image | nearest voxel | also smooth: mix of the 8 nearest voxels (`--smooth`) |
 | Choosing the planes | write the points by hand, or turn around the center of the volume | turn around a chosen point with an exact angle, move straight through the volume, or go smoothly through key planes |
 | Angles and distances | in voxels | in real millimeters, even when the voxels are not cubes |
 | Seeing the result | open the video at the end | a window with the live cut and its place in 3D |
 | Tests | 113 | 177 |
+
+**Speed.** Under about 64³ the card changes almost nothing; on big volumes it changes everything:
+
+![Cuts per second on the processor and on the card, from 32³ to 1000³](docs/images/speed.png)
+
+**Image.** The same part of a tilted cut, enlarged:
+
+![The same cut with the nearest voxel and with the smooth cut](docs/images/smooth.png)
+
+**Movement.** [`demo/key_planes.mp4`](demo/key_planes.mp4) goes smoothly through 6 key planes: from the side, from the front, from the top, tilted, close to the middle of the brain, and back:
+
+![The key planes of the video](docs/images/key_planes.png)
 
 Everything from matala 1 still works in the same way, with the same commands and the same CSV files. Without an NVIDIA card, everything runs on the processor, only slower. All the numbers, and how they were measured: [docs/EXPERIMENT.md](docs/EXPERIMENT.md).
 
@@ -47,10 +59,10 @@ Angles are in degrees, distances in mm, the pivot in voxels:
 ```powershell
 python trajectory.py turn MRHead_1.nrrd turn.csv --pivot 120 100 65 --axis y --start 0 --stop 180 --step 2
 python trajectory.py sweep MRHead_1.nrrd sweep.csv --view x --start -60 --stop 60 --step 1
-python trajectory.py path MRHead_1.nrrd path.csv --keys keys.csv --frames 40
+python trajectory.py path MRHead_1.nrrd path.csv --keys demo/keys.csv --frames 40
 ```
 
-`keys.csv` is a CSV of planes in the format below, one row per key plane. They must be squares in mm: the easiest is to copy rows from files made by `trajectory.py` or by the viewer (the squares of `make_planes.py` are squares in voxels, so they are refused when the voxels are not cubes).
+The key planes are a CSV of planes in the format below, one row per key plane. They must be squares in mm: the easiest is to copy rows from files made by `trajectory.py` or by the viewer, or to start from `demo/keys.csv` (the squares of `make_planes.py` are squares in voxels, so they are refused when the voxels are not cubes).
 
 ## From a CSV to a video (matala 1)
 
@@ -101,8 +113,9 @@ Coordinates are voxel indices (not millimeters). With 3 points the order is `a, 
 | `viewer.py` | the window: live cut, 3D view, movements, saving (optional) |
 | `make_planes.py` | makes CSV files of planes for a volume |
 | `benchmark.py` | measures the cuts per second |
+| `make_demo.py` | makes the pictures and the video of "What is new" (needs matplotlib) |
 | `tests/` | the tests, and `slow_slicing.py`, the first loop version kept as a reference |
-| `demo/` | the videos of the experiment |
+| `demo/` | the videos, and the key planes of `key_planes.mp4` |
 
 ## Documents
 
