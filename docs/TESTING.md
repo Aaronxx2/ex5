@@ -70,10 +70,12 @@ Bugs found by the tests in the real code:
 | `test_coordinates.py::test_professor_trapezoid_is_valid_side_by_side` | row 5 of the professor's example | accepted (two sides of 502.5) | FR-3 |
 | `test_fast_matches_slow.py` (3 tests) | 110 random and 36 turning planes, 2 memory orders | exactly the same images | FR-4, NFR-1 |
 | `test_gpu.py` (10 tests, skipped without an NVIDIA card) | random and turning planes, 7 voxel types, nearest and smooth, big images, bad shape, the same video with `--gpu` | exactly the images of the NumPy version | FR-4, NFR-1 |
-| `test_bad_input.py::test_bad_shapes_are_rejected` | 9 bad shapes: coincident points, `b = c`, flat triangle, unequal sides, small base too big, bent trapezoid, nan, inf | error with the reason | FR-2, FR-3, ER-3 |
+| `test_bad_input.py::test_bad_shapes_are_rejected` | 14 bad shapes: coincident points, `b = c`, flat triangle, unequal sides, small base too big, bent trapezoid, bases not parallel, crossed sides, too big, nan, inf | error with the reason | FR-2, FR-3, ER-3 |
 | `test_bad_input.py::test_almost_isosceles_is_accepted` | sides differ by 0.0005 | accepted | FR-2 |
 | `test_bad_input.py::test_just_not_isosceles_is_rejected` | sides differ by 0.002 | rejected | FR-2 |
 | `test_bad_input.py::test_negative_coordinates_are_allowed` | triangle half at x < 0 | no error, black part and read part | FR-5 |
+| `test_bad_input.py::test_good_4_point_shapes_are_accepted` | trapezoid, square, parallelogram, bases parallel within EPS | no error | FR-3 |
+| `test_bad_input.py`, 5 tests on comments and empty lines | `# ...` before and after the header, empty lines, only commas, quotes in a comment | lines skipped, the other planes are all read, errors give the real line of the file | ER-5 |
 | `test_bad_input.py::test_bad_rows_give_the_row_number` | 6 bad rows (2 points, text, 5 points, ...) | error with "CSV row 3" | ER-2 |
 | `test_bad_input.py::test_nan_and_inf_are_rejected` | `nan`, `inf`, `-inf` | error with the row number | ER-2 |
 | `test_bad_input.py::test_empty_csv` | header only | error "no planes" | ER-2 |

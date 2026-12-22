@@ -17,7 +17,8 @@ In matala 5 the volume can be explored live: click on a point, turn the plane ar
 | Choosing the planes | write the points by hand, or turn around the center of the volume | turn around a chosen point with an exact angle, move straight through the volume, or go smoothly through key planes |
 | Angles and distances | in voxels | in real millimeters, even when the voxels are not cubes |
 | Seeing the result | open the video at the end | a window with the live cut and its place in 3D |
-| Tests | 113 | 177 |
+| Wrong planes | shapes with bases that are not parallel, or with crossed sides, gave a wrong image | refused, with the reason and the line of the file |
+| Tests | 113 | 192 |
 
 **Speed.** Under about 64³ the card changes almost nothing; on big volumes it changes everything:
 
@@ -100,6 +101,8 @@ Number of Points (3 or 4),x1,y1,z1,x2,y2,z2,x3,y3,z3,x4,y4,z4
 4,100,60,30,70,180,90,156,60,30,186,180,90
 ```
 
+Empty lines and lines that start with `#` are skipped.
+
 Coordinates are voxel indices (not millimeters). With 3 points the order is `a, b, c` with `dist(a,b) = dist(a,c)`. With 4 points it is `a1, b, a2, c`, one side after the other: the side `a1 -> b`, then the side `a2 -> c`, with `dist(a1,b) = dist(a2,c)`. The small base is `a1 a2` and the big base is `b c`. This is the order of the professor's example: with it, its trapezoids are isosceles.
 
 ## Files
@@ -127,7 +130,7 @@ Coordinates are voxel indices (not millimeters). With 3 points the order is `a, 
 
 ## Testing
 
-`python -m pytest` runs the 177 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 9 tests of the viewer without its packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 192 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 9 tests of the viewer without its packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 

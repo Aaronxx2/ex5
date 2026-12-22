@@ -3,6 +3,7 @@ import csv
 import os
 import sys
 import time
+from itertools import zip_longest
 from pathlib import Path
 
 import imageio.v2 as imageio
@@ -21,12 +22,24 @@ def load_volume(nrrd_path):
 
 
 def read_planes(csv_path):
-    # Returns a list of (row_number, points), one item per CSV row, in the CSV order.
+    # Returns a list of (row_number, points), one item per plane, in the CSV order.
+    # row_number is the line in the file. Empty lines and comments (# ...) are skipped.
     # 3 points = triangle (a, b, c), 4 points = trapezoid (a1, b, a2, c).
     planes = []
     with csv_path.open(newline="", encoding="utf-8-sig") as csv_file:
-        reader = csv.DictReader(csv_file)
-        for row_number, row in enumerate(reader, start=2):
+        # A comment becomes an empty line, so the lines after it keep their number.
+        # Excel can add quotes around a comment: "# like, this".
+        lines = ("\n" if line.lstrip(' \t"').startswith("#") else line for line in csv_file)
+        reader = csv.reader(lines)
+        header = None
+        for cells in reader:
+            if not "".join(cells).strip():
+                continue  # empty line, or only commas
+            if header is None:
+                header = cells
+                continue
+            row_number = reader.line_num
+            row = dict(zip_longest(header, cells))  # a missing cell is None
             try:
                 point_count = int(row["Number of Points (3 or 4)"])
                 if point_count not in (3, 4):

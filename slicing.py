@@ -5,6 +5,9 @@ EPS = 0.001
 # Rounding errors: a length of 19.999999999999996 or 20.000000000000004 is 20.
 # Used before ceil and floor, so the image size does not depend on the last digit.
 TINY = 1e-9
+# Longest side of a shape, in voxels. The diagonal of the biggest volume (1023^3) is 1771,
+# so a bigger shape is mostly black, or a mistake that would fill the memory.
+MAX_LENGTH = 4096
 
 
 def length(v):
@@ -39,6 +42,11 @@ def check_shape(a1, a2, b, c):
         raise ValueError("Degenerate shape: points a1 and b coincide (dist(a1,b) = 0).")
     if dbc < EPS:
         raise ValueError("Degenerate shape: points b and c coincide (dist(b,c) = 0).")
+    if max(dab, dbc) > MAX_LENGTH:
+        raise ValueError(
+            f"Shape too big: dist(a1,b) = {dab:.6g} and dist(b,c) = {dbc:.6g} "
+            f"(maximum {MAX_LENGTH} voxels)."
+        )
     # The algorithm requires two sides of the same length: dist(a1,b) = dist(a2,c).
     # v_ac is divided by dab, so a2 only reaches c when both sides are equal.
     if abs(dab - dac) >= EPS:
@@ -81,6 +89,18 @@ def check_trapezoid(a1, a2, b, c, d_small, dbc):
         raise ValueError(
             f"The 4 points are not on the same plane: c is {dist_c_plane:.4f} away from it."
         )
+    # The bases a1 -> a2 and b -> c must be parallel: a2 must be on the line that goes
+    # through a1 in the direction b -> c.
+    small_base, big_base = a2 - a1, c - b
+    dist_a2_line = length(np.cross(small_base, big_base)) / dbc
+    if dist_a2_line >= EPS:
+        raise ValueError(
+            f"Not a trapezoid: the bases a1 a2 and b c are not parallel "
+            f"(a2 is {dist_a2_line:.4f} away)."
+        )
+    # Parallel but in opposite directions: the sides a1 -> b and a2 -> c cross each other.
+    if np.dot(small_base, big_base) < 0:
+        raise ValueError("The sides a1 -> b and a2 -> c cross each other: two points are probably swapped.")
 
 
 def image_size(dab, dbc):

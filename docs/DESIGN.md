@@ -78,6 +78,11 @@ The cut is computed only for a valid shape. Otherwise the program stops with the
 | triangle: `c` not on the line `a -> b` | `a=(0,0,0), b=(10,0,0), c=(-10,0,0)` has equal sides but is flat |
 | trapezoid: `dist(a1,a2) <= dist(b,c)` | asked by the exercise |
 | trapezoid: `a1, a2, b` not on one line, and `c` on their plane (within EPS) | otherwise there is no plane |
+| trapezoid: `a2` on the line through `a1` parallel to `b -> c` (within EPS) | equal sides are not enough: with bases that are not parallel, the image is deformed |
+| trapezoid: `a1 -> a2` and `b -> c` in the same direction | otherwise the sides cross (two points swapped), and the second half of the image is mirrored |
+| `dab` and `dbc` at most 4096 | the diagonal of the biggest volume (1023³) is 1771; a much bigger shape is a mistake, and could fill the memory |
+
+A parallelogram is accepted: its sides are equal and its bases are parallel. The movements of section 9 need it.
 
 `EPS = 0.001` comes from the exercise.
 

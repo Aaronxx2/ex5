@@ -75,8 +75,9 @@ Alternative 2a: a file is missing or a row is wrong. The system prints the error
 |---|---|
 | ER-1 | A missing or unreadable file shall stop the program with a clear message. |
 | ER-2 | A wrong CSV row (wrong number of points, empty cell, text, nan, inf) shall stop the program with the row number. |
-| ER-3 | A shape that breaks FR-2 or FR-3 (coincident points, unequal sides, flat or bent shape) shall stop the program with the row number. |
+| ER-3 | A shape that breaks FR-2 or FR-3 (coincident points, unequal sides, bases not parallel, crossed sides, flat or bent shape), or with a side or a base over 4096 voxels, shall stop the program with the row number. |
 | ER-4 | After an error, no video shall be written, and an existing file with the same name shall not change. |
+| ER-5 | Empty lines and comments (`# ...`) in the CSV shall be skipped, and the row number of an error shall be the line in the file. |
 
 ### Non-functional
 
@@ -92,7 +93,7 @@ Alternative 2a: a file is missing or a row is wrong. The system prints the error
 | Requirement | Tests (folder `tests/`) |
 |---|---|
 | FR-1 | `test_ex0.py::test_nrrd_types_are_read_with_x_first` |
-| FR-2, FR-3, ER-3 | `test_bad_input.py::test_bad_shapes_are_rejected`, `test_almost_isosceles_is_accepted`, `test_just_not_isosceles_is_rejected` |
+| FR-2, FR-3, ER-3 | `test_bad_input.py::test_bad_shapes_are_rejected`, `test_good_4_point_shapes_are_accepted`, `test_almost_isosceles_is_accepted`, `test_just_not_isosceles_is_rejected` |
 | FR-4 | `test_coordinates.py` (all), `test_sphere.py` (all), `test_fast_matches_slow.py` |
 | FR-5 | `test_coordinates.py::test_outside_volume_is_black`, `test_plane_completely_outside_is_all_black`, `test_bad_input.py::test_negative_coordinates_are_allowed` |
 | FR-6 | `test_coordinates.py::test_rounding_half_goes_up` |
@@ -108,4 +109,5 @@ Alternative 2a: a file is missing or a row is wrong. The system prints the error
 | ER-1 | `test_ex0.py::test_missing_file_gives_an_error` |
 | ER-2 | `test_bad_input.py::test_bad_rows_give_the_row_number`, `test_nan_and_inf_are_rejected`, `test_empty_csv` |
 | ER-4 | `test_ex0.py::test_bad_row_leaves_no_video`, `test_bad_row_keeps_an_old_video` |
+| ER-5 | `test_bad_input.py::test_comments_and_empty_lines_are_skipped`, `test_error_after_an_empty_line_gives_the_real_line` |
 | NFR-1, NFR-2 | `benchmark.py`, results in [docs/EXPERIMENT.md](docs/EXPERIMENT.md) |
