@@ -21,8 +21,9 @@ from viewer import gray_limits, open_on_best_device, to_gray, to_square
 
 # Cuts per second in the worst case, measured by benchmark.py: the table of docs/EXPERIMENT.md.
 SIZES = [32, 64, 128, 256, 500, 1000]
-NUMPY = [8087, 5338, 2336, 221, 48, 11]
-CUDA = [7685, 6645, 6319, 7667, 3878, 1147]
+CUDA = [9993, 9998, 10275, 8983, 4858, 1056]
+NUMBA = [14149, 14189, 12097, 7529, 2058, 287]
+NUMPY = [9841, 6126, 2278, 254, 47, 11]
 
 INK, GRAY, GRID = "#191919", "#666666", "#e7e7e7"
 
@@ -34,14 +35,12 @@ def draw_speed(png_path):
     area.set_yscale("log")
     area.axhline(30, color=GRAY, linewidth=1.2, dashes=(5, 3), zorder=1)
     area.text(31, 32, "30: the minimum asked in matala 1", color=GRAY, fontsize=9, va="bottom")
-    for name, speeds, color in [("NVIDIA card (CUDA)", CUDA, "#257de0"), ("NumPy, 1 core", NUMPY, "#f47230")]:
+    for name, speeds, color in [("CUDA, NVIDIA card", CUDA, "#257de0"), ("Numba, 16 threads", NUMBA, "#00b894"),
+                                ("NumPy, 1 core (matala 1)", NUMPY, "#f47230")]:
         area.plot(SIZES, speeds, color=color, linewidth=2, marker="o", markersize=8,
                   markeredgecolor="white", markeredgewidth=1.5, zorder=3)
         area.annotate(f"{name}\n{speeds[-1]:,} per second", (SIZES[-1], speeds[-1]), xytext=(12, 0),
                       textcoords="offset points", va="center", color=INK, fontsize=10)
-    area.annotate("", (500, CUDA[4] / 1.3), xytext=(500, NUMPY[4] * 1.3), arrowprops=dict(arrowstyle="<->", color=GRAY))
-    area.text(480, 350, "81 times\nfaster", ha="right", va="center", color=INK, fontsize=10)
-
     area.set_xticks(SIZES, [f"{s}³" for s in SIZES])
     area.set_yticks([10, 100, 1000, 10000], ["10", "100", "1,000", "10,000"])
     area.minorticks_off()
@@ -52,7 +51,7 @@ def draw_speed(png_path):
     area.spines[["top", "right", "left"]].set_visible(False)
     area.spines["bottom"].set_color(GRID)
     area.set_xlabel("Size of the volume (voxels)", color=GRAY)
-    figure.suptitle("The bigger the volume, the more the card helps", x=0.014, ha="left", color=INK, fontsize=14, weight="bold")
+    figure.suptitle("The card wins on big volumes, Numba on small ones", x=0.014, ha="left", color=INK, fontsize=14, weight="bold")
     area.set_title("Cuts per second, biggest cuts through the volume. Each line of the grid is 10 times more.",
                    loc="left", x=-0.08, color=GRAY, fontsize=9.5, pad=10)
     figure.tight_layout()

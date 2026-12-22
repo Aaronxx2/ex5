@@ -4,7 +4,7 @@
 #   python viewer.py MRHead_1.nrrd
 #
 # This file only contains the window. The planes and the movements come from trajectory.py,
-# the cuts from slicing_gpu.py (NVIDIA card) or slicing.py (any computer).
+# the cuts from slicing_gpu.py (NVIDIA card), slicing_numba.py (all the cores) or slicing.py.
 
 import argparse
 import sys
@@ -32,8 +32,8 @@ ACCENT = "#ffb454"
 
 # ---- Without the window: also used by the tests ----
 
-class CpuVolume:
-    # Same use as GpuVolume in slicing_gpu.py, for a computer without an NVIDIA card.
+class NumpyVolume:
+    # Same use as GpuVolume and NumbaVolume, with only NumPy: slower, but it always works.
     def __init__(self, volume):
         self.volume = volume
 
@@ -41,18 +41,27 @@ class CpuVolume:
         return extract_slice(self.volume, *points, smooth=smooth)
 
 
+def on_card(volume):
+    from slicing_gpu import GpuVolume, card_name
+    return GpuVolume(volume), card_name()
+
+
+def on_all_cores(volume):
+    from slicing_numba import NumbaVolume, device_name
+    return NumbaVolume(volume), device_name()
+
+
 def open_on_best_device(volume, cpu=False):
-    # Returns (volume ready to cut, name of the device).
-    if not cpu:
+    # Returns (volume ready to cut, name of the device): the NVIDIA card, else Numba, else NumPy.
+    for name, open_volume in [("The graphics card", on_card), ("Numba", on_all_cores)][1 if cpu else 0:]:
         try:
-            from slicing_gpu import GpuVolume, card_name
-            on_card = GpuVolume(volume)
-            on_card.extract_slice([0, 0, 0], [0, 1, 0], [1, 0, 0], [1, 1, 0])  # compiles the kernel
-            return on_card, card_name()
+            cutter, device = open_volume(volume)
+            cutter.extract_slice([0, 0, 0], [0, 1, 0], [1, 0, 0], [1, 1, 0])  # compiles the code
+            return cutter, device
         except Exception as error:
-            # No CuPy, no card, not enough memory, type of voxel not supported...: the CPU always works.
-            print(f"The graphics card is not used: {error}", file=sys.stderr)
-    return CpuVolume(volume), "CPU"
+            # Package not installed, no card, not enough memory, type of voxel not supported...
+            print(f"{name} is not used: {error}", file=sys.stderr)
+    return NumpyVolume(volume), "NumPy"
 
 
 def gray_limits(volume):
@@ -431,7 +440,7 @@ class Viewer(QMainWindow):
         self.black.set_range(min(low, float(volume.min())), top, low)
         self.white.set_range(min(low, float(volume.min())), top, high)
         self.smooth.blockSignals(True)
-        self.smooth.setChecked(device != "CPU")  # too slow to follow the mouse on the CPU
+        self.smooth.setChecked(device != "NumPy")  # too slow to follow the mouse
         self.smooth.blockSignals(False)
 
         self.body.setEnabled(True)

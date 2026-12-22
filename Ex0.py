@@ -108,19 +108,23 @@ def check_planes(planes):
     return sizes
 
 
-def make_cut(volume, first_points, gpu, smooth):
+def make_cut(volume, first_points, version, smooth):
     # Returns the function that cuts the volume: cut(a1, a2, b, c) -> image.
-    if not gpu:
+    # version: "numpy", "numba" or "gpu". They all give the same images.
+    if version == "numpy":
         return lambda *points: extract_slice(volume, *points, smooth=smooth)
     try:
-        from slicing_gpu import GpuVolume
+        if version == "gpu":
+            from slicing_gpu import GpuVolume as FastVolume
+        else:
+            from slicing_numba import NumbaVolume as FastVolume
     except ImportError:
-        raise ValueError("--gpu needs CuPy: python -m pip install -r requirements-gpu.txt")
+        raise ValueError(f"--{version} needs more packages: python -m pip install -r requirements-{version}.txt")
     start = time.perf_counter()
-    on_card = GpuVolume(volume)
-    cut = lambda *points: on_card.extract_slice(*points, smooth=smooth)
-    cut(*first_points)  # the first cut also compiles the kernel
-    print(f"Graphics card ready in {time.perf_counter() - start:.2f} s (copy of the volume, kernel)")
+    fast = FastVolume(volume)
+    cut = lambda *points: fast.extract_slice(*points, smooth=smooth)
+    cut(*first_points)  # the first cut also compiles the code
+    print(f"{'Graphics card' if version == 'gpu' else 'Numba'} ready in {time.perf_counter() - start:.2f} s")
     return cut
 
 
@@ -170,7 +174,11 @@ def main(argv=None):
     parser.add_argument("csv_file", type=Path)
     parser.add_argument("mp4_file", type=Path)
     parser.add_argument("--fps", type=int, default=10, help="frames per second of the video (default 10)")
-    parser.add_argument("--gpu", action="store_true", help="compute the cuts on an NVIDIA graphics card (needs CuPy)")
+    fast = parser.add_mutually_exclusive_group()
+    fast.add_argument("--gpu", dest="version", action="store_const", const="gpu", default="numpy",
+                      help="compute the cuts on an NVIDIA graphics card (needs CuPy)")
+    fast.add_argument("--numba", dest="version", action="store_const", const="numba",
+                      help="compute the cuts on all the cores of the processor (needs Numba)")
     parser.add_argument("--smooth", action="store_true", help="mix the 8 voxels around each point instead of taking the nearest one")
     args = parser.parse_args(argv)
 
@@ -193,7 +201,7 @@ def main(argv=None):
     valid = [points for row_number, points, error in rows if not error]
     if len(valid) < len(rows):
         sizes.append(ERROR_SIZE)
-    cut = make_cut(volume, four_points(valid[0]), args.gpu, args.smooth) if valid else None
+    cut = make_cut(volume, four_points(valid[0]), args.version, args.smooth) if valid else None
 
     # Same gray scale for every frame: 0 is black and the max of the volume is white.
     # So the same value always has the same brightness in the whole video.

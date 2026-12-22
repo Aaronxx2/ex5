@@ -70,6 +70,7 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | FR-14 | The system shall make the planes of a straight movement, and of a smooth path through key planes. | My choice |
 | FR-15 | The viewer shall show the cut live with its real proportions and its place in 3D, let the user choose the pivot with a click, and save the movement as CSV (FR-8) and MP4. | My choice |
 | FR-16 | Without an NVIDIA card, everything except FR-11 shall work on the processor. | My choice |
+| FR-17 | When asked, the system shall compute the cuts on all the cores of the processor, with exactly the same images as FR-4. | My choice |
 
 ### Errors
 
@@ -107,7 +108,8 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | FR-13 | `test_trajectory.py::test_turn_has_the_exact_angle_and_goes_through_the_pivot`, `test_45_degrees_in_mm_is_not_45_degrees_in_voxels`, `test_turn_around_the_center_of_a_sphere_gives_the_same_disk` |
 | FR-14 | `test_trajectory.py::test_sweep_has_the_exact_distance`, `test_path_goes_through_every_key_and_never_jumps` |
 | FR-15 | `test_viewer.py` (all), and by using it |
-| FR-16 | `test_viewer.py` runs on the processor |
+| FR-16 | `test_viewer.py` runs on the processor, `test_without_card_and_numba_the_viewer_uses_numpy` |
+| FR-17 | `test_numba.py` (all) |
 | ER-1 | `test_ex0.py::test_missing_file_gives_an_error` |
 | ER-2, ER-3 | `test_ex0.py::test_bad_planes_get_an_error_frame_and_the_others_are_cut`, `test_only_bad_planes_still_make_a_video`, `test_professor_example` |
 | ER-2 | `test_bad_input.py::test_bad_rows_give_the_row_number`, `test_nan_and_inf_are_rejected`, `test_empty_csv` |

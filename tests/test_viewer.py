@@ -46,13 +46,14 @@ def window(app, tmp_path):
 
 def test_opens_in_the_middle_of_the_volume(window):
     assert [box.value() for box in window.pivot] == [19.5, 17.5, 14.5]
-    assert window.device == "CPU"
+    assert window.device.startswith(("Numba", "NumPy"))  # not the card
     assert window.item.image.max() > 0
 
 
 @pytest.mark.parametrize("faces", [0, 1, 2])
 def test_click_on_a_point_makes_it_the_pivot(window, faces):
     # Go to the bright voxel with the depth only, look for it on the screen and click there.
+    window.smooth.setChecked(False)  # the bright voxel must not be mixed with the others
     window.faces.setCurrentIndex(faces)
     window.roll.box.setValue(20)
     moved = (np.array(SPOT) - window.view.center) * window.spacing
@@ -103,7 +104,7 @@ def test_a_ball_is_round_in_the_video():
     middle = (np.array([60, 60, 46]) - 1) / 2
     ball = (np.linalg.norm((grid - middle) * SPACING, axis=-1) <= 20).astype(np.uint8)
     view = View(middle, start_turn("x"), 50)
-    image = viewer.CpuVolume(ball).extract_slice(*viewer.four_points(corners(view, np.array(SPACING))))
+    image = viewer.NumpyVolume(ball).extract_slice(*viewer.four_points(corners(view, np.array(SPACING))))
     square = viewer.to_square(image, view, np.array(SPACING), 200)  # 4 pixels per mm
     height, width = [np.ptp(np.nonzero(square.any(axis=axis))[0]) + 1 for axis in (1, 0)]
     assert height == pytest.approx(160, abs=6) and width == pytest.approx(160, abs=6)
@@ -116,3 +117,13 @@ def test_gray_limits_ignore_a_few_very_bright_voxels():
     volume[0, 0, :5] = 60000
     assert viewer.gray_limits(volume) == (0, 100)
     assert viewer.gray_limits(np.zeros((5, 5, 5), dtype=np.uint8))[1] > 0  # an empty volume
+
+
+def test_without_card_and_numba_the_viewer_uses_numpy(monkeypatch):
+    def missing(volume):
+        raise ImportError("not installed")
+    monkeypatch.setattr(viewer, "on_card", missing)
+    monkeypatch.setattr(viewer, "on_all_cores", missing)
+    cutter, device = viewer.open_on_best_device(np.ones((5, 5, 5), dtype=np.uint8))
+    assert device == "NumPy"
+    assert cutter.extract_slice([0, 0, 0], [0, 3, 0], [3, 0, 0], [3, 3, 0], smooth=True).max() == 1

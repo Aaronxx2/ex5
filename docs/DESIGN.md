@@ -116,7 +116,19 @@ Memory: three `height × width` arrays of float64. For the biggest cut of a 500�
 - **Other errors** (missing file, no header, crash while writing): the program stops. The video is written to `name.tmp.mp4` and renamed at the end, so an error never leaves a broken video and never replaces an old one.
 - `--fps` is the playback speed of the video only. It has nothing to do with the speed of the cuts.
 
-## 8. The CUDA version
+## 8. The fast versions: Numba and CUDA
+
+### Numba, on all the cores
+
+`slicing_numba.py` is the first loop version again: a loop over the rows, a loop over the pixels. Numba translates it to machine code, so the loop is no longer slow, and `prange` shares the rows between the cores. Two rows never write the same pixel.
+
+- It is much faster than NumPy even on one core: each pixel is finished before the next one, so there are no big arrays between the steps.
+- The operations are done in the same order as in `slicing.py`, in 64 bits and without the option `fastmath`, so the images are exactly the same.
+- The machine code is kept in `__pycache__`: the first cut takes about 1 s the first time the program runs, and 0.4 s the next times.
+- Why not Rust or C++: about the same idea, but the user would need a compiler or a file made for their system. Numba is one `pip install`.
+- Why not only threads with NumPy: in our test it gave 2.4 times on big cuts, and was slower than NumPy alone on small ones.
+
+### CUDA, on an NVIDIA card
 
 `slicing_gpu.py` contains two kernels in C: the loop version without its two loops.
 
@@ -129,7 +141,7 @@ Two threads never write the same place, so they do not have to wait for each oth
 - The checks of the shape stay in Python (`check_shape`), so both versions reject the same shapes.
 - `--fmad=false`: by default the compiler does `a * b + c` in one step, with one rounding instead of two. It is more precise, but different from NumPy. Without it, and with 64-bit numbers, the images are exactly the same.
 
-**Trilinear interpolation** (`--smooth`): the 8 voxels around the point are mixed along x (4 values), then y (2 values), then z (1 value). It was too slow on the processor (12 cuts per second on 500³), the card makes it possible live.
+**Trilinear interpolation** (`--smooth`): the 8 voxels around the point are mixed along x (4 values), then y (2 values), then z (1 value). It was too slow with NumPy (12 cuts per second on 500³), Numba and the card make it possible live.
 
 ## 9. The movements
 

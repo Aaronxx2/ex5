@@ -94,7 +94,8 @@ Bugs found by the tests in the real code:
 | `test_make_planes.py::test_written_csv_is_read_back_by_ex0` | 12 turning planes, 12 random planes | `Ex0.py` reads 12 rows back and every shape is valid | FR-2, FR-3 |
 | `test_smooth.py` (4 tests) | volume that grows regularly, points on the voxels, random volumes | the exact value between the voxels, same as nearest on the voxels, never outside the range | FR-12 |
 | `test_trajectory.py` (12 tests) | turns, sweeps and paths in voxels of 1 × 1 × 1.3 mm, a ball of 12 mm | exact angles and distances in mm, planes through the pivot, the disk keeps its area at every angle | FR-13, FR-14 |
-| `test_viewer.py` (7 tests, without a screen) | click on the only bright voxel, turn, path, CSV, MP4 | this voxel becomes the pivot, the files contain the movement | FR-15 |
+| `test_numba.py` (9 tests, skipped without Numba) | 9 voxel types with negative values, biggest value of 32 bits, random and turning planes, nearest and smooth, 1 core, the same video with `--numba` | exactly the images of `slicing.py` | FR-17 |
+| `test_viewer.py` (8 tests, without a screen) | click on the only bright voxel, turn, path, CSV, MP4 | this voxel becomes the pivot, the files contain the movement | FR-15 |
 
 ## Not tested automatically
 

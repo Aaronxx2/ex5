@@ -21,6 +21,7 @@ def main():
     parser.add_argument("--size", type=int, default=500, help="the volume is size^3 bytes (default 500)")
     parser.add_argument("--count", type=int, default=200, help="number of cuts per test (default 200)")
     parser.add_argument("--gpu", action="store_true", help="also measure the CUDA version (needs CuPy)")
+    parser.add_argument("--numba", action="store_true", help="also measure the Numba version")
     parser.add_argument("--smooth", action="store_true", help="mix the 8 voxels around each point")
     args = parser.parse_args()
 
@@ -31,6 +32,11 @@ def main():
     print(f"Volume {shape} uint8, {platform.processor() or platform.machine()}, Python {platform.python_version()}")
 
     cuts = [("NumPy", lambda *points: extract_slice(volume, *points, smooth=args.smooth))]
+    if args.numba:
+        from slicing_numba import NumbaVolume, device_name
+        print(device_name())
+        on_cores = NumbaVolume(volume)
+        cuts.append(("Numba", lambda *points: on_cores.extract_slice(*points, smooth=args.smooth)))
     if args.gpu:
         import cupy as cp
         from slicing_gpu import GpuVolume, card_name
