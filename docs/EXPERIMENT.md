@@ -73,48 +73,60 @@ Most of the time of a cut is now spent on computing the positions of the points 
 
 ### On the graphics card (CUDA)
 
-`python benchmark.py --gpu --size N` on my PC, plugged in: Intel Core Ultra 9 285H and NVIDIA GeForce RTX 5070 Ti Laptop (12 GB), driver 617.14, CuPy 14.3.0. 200 cuts per test, 30 for 1000³. The CUDA times include the copy of each image back to the PC, but not the copy of the volume (0.1 s, 0.35 s for 1000³).
+`python benchmark.py --gpu --size N` on my PC, plugged in: Intel Core Ultra 9 285H and NVIDIA GeForce RTX 5070 Ti Laptop (12 GB), driver 617.14, CuPy 14.3.0. 200 cuts per test, 120 for 500³ and 20 for 1000³. Each number is the median of 3 runs. The CUDA times include the copy of each image back to the PC, but not the copy of the volume (0.1 s, 0.35 s for 1000³).
 
 Cuts per second:
 
 | Volume | Worst case, NumPy | Worst case, CUDA | Gain | Random, NumPy | Random, CUDA | Gain |
 |---|---|---|---|---|---|---|
-| 32³ | 11 146 | 12 162 | 1.1 | 11 325 | 11 965 | 1.1 |
-| 64³ | 6 796 | 12 981 | 1.9 | 9 709 | 9 469 | 1.0 |
-| 128³ | 2 674 | 10 020 | 3.7 | 5 207 | 10 359 | 2.0 |
-| 256³ | 292 | 6 881 | 24 | 1 120 | 11 073 | 9.9 |
-| 500³ | 46 | 2 642 | 57 | 194 | 5 142 | 27 |
-| 1000³ | 11 | 768 | 69 | 34 | 2 310 | 68 |
+| 32³ | 8 087 | 7 685 | 1.0 | 11 468 | 8 121 | 0.7 |
+| 64³ | 5 338 | 6 645 | 1.2 | 7 945 | 7 716 | 1.0 |
+| 128³ | 2 336 | 6 319 | 2.7 | 4 994 | 6 786 | 1.4 |
+| 256³ | 221 | 7 667 | 35 | 1 364 | 7 961 | 5.8 |
+| 500³ | 48 | 3 878 | 81 | 164 | 5 885 | 36 |
+| 1000³ | 11.1 | 1 147 | 103 | 36.6 | 3 490 | 95 |
 
 ![The same numbers for the worst case, as a graph](images/speed.png)
 
-- The speed on the card changes from one run to the next: 4 more runs at 500³ gave 2 743 to 3 076 cuts per second for the worst case, and 5 076 to 5 533 for the random planes.
-- The bigger the volume, the bigger the gain. Under about 64³ there is almost no gain: starting the kernel takes longer than the cut.
+- The speed on the card changes a lot from one run to the next: the 3 runs of the worst case at 500³ gave 3 243, 3 878 and 4 197 cuts per second.
+- The bigger the volume, the bigger the gain. Under about 64³ there is no gain: starting the kernels takes longer than the cut.
 - The NumPy version uses one core of the processor, so this is not a comparison with the best possible CPU version.
 - The kernel uses 64-bit numbers like NumPy, and gives exactly the same images. In a first test on 60 big cuts, 32-bit numbers were about 2 times faster but changed 101 891 of the 21 million pixels, so we kept 64 bits.
 - For the whole program on MRHead, `--gpu` does not help: `planes_100.csv` takes 1.2 s instead of 1.0 s. The 100 cuts take 0.03 s instead of 0.28 s, but loading CuPy costs more than that. The card is useful for big volumes, or when many cuts are made one after the other.
 
+**A first kernel, 1.5 times slower.** In the first version, each pixel computed the start, the length and the step of its own row: a square root and three divisions, repeated for the 700 pixels of a row. Now a small kernel does it once per row. On the big cuts of `croissant.nrrd`:
+
+| | First kernel | Now |
+|---|---|---|
+| Kernel of one cut, nearest | 0.166 ms | 0.049 ms (measured before writing the second kernel, with the rows already on the card) |
+| Whole cut, nearest (with the copy to the PC) | 2 708 cuts per second | 4 000 |
+| Whole cut, smooth | 2 311 cuts per second | 3 200 |
+
+- The images are the same: 0 pixels changed on 480 cuts.
+- The whole cut gains less than the kernel, because Python also has to prepare the cut and bring the image back.
+- Starting two kernels instead of one has a cost: under 128³ the new version is 5 to 16% slower.
+
 ### Trilinear interpolation and the viewer
 
-`python benchmark.py --gpu --smooth --count 60`, 500³ volume, same computer:
+`python benchmark.py --gpu --smooth --count 40`, 500³ volume, same computer, median of 3 runs:
 
 | Planes | NumPy | CUDA | Gain |
 |---|---|---|---|
-| Worst case | 11.6 | 2 505 | 216 |
-| Random | 63.7 | 3 106 | 49 |
+| Worst case | 12.0 | 3 153 | 263 |
+| Random | 61.6 | 4 885 | 79 |
 
 ![The same cut with the nearest voxel and with the smooth cut](images/smooth.png)
 
 With the nearest voxel, tilted edges have steps like stairs (the skull, the dark ventricle). The mix of 8 voxels removes most of them; it also removes a little of the noise, and it does not add any detail.
 
-The interpolation costs almost nothing on the card, and makes the NumPy version about 4 times slower.
+The interpolation costs little on the card, and makes the NumPy version about 4 times slower.
 
 In the viewer (cut, 2D image and 3D view, one run of 90 images, 40 or 20 on the CPU):
 
 | Volume | Card, smooth | CPU, nearest | CPU, smooth |
 |---|---|---|---|
 | MRHead | 85 images/s | not measured | not measured |
-| 500³ | 72 images/s | 23 images/s | 10 images/s |
+| 500³ | 74 images/s | 23 images/s | 10 images/s |
 
 This is where the card changes something for the user: the image follows the mouse. On the card the cut takes about 1 ms, the rest of the time is the display.
 
@@ -124,13 +136,13 @@ This is where the card changes something for the user: the image follows the mou
 
 | Planes | NumPy | CUDA | NumPy, smooth | CUDA, smooth |
 |---|---|---|---|---|
-| Turning | 42.5 | 995 | 9.4 | 1 052 |
-| Random | 151 | 1 577 | 62.3 | 1 702 |
+| Turning | 42.5 | 1 048 | 9.4 | 1 200 |
+| Random | 151 | 1 969 | 62.3 | 1 860 |
 
 - The videos of the processor and of the card are identical, byte for byte, in the 4 cases.
-- On the card this is slower than in `benchmark.py` (about 2 800 for the turning planes): here each cut is followed by the writing of a video image, there the cuts follow each other.
-- For the whole program, the turning planes take 4.4 s on the processor and 3.1 s on the card, and 12.8 s and 2.5 s with the smooth cut. Reading the file and writing the video take most of the rest.
-- In the viewer: 61 images per second on the card (smooth), 23 on the processor (nearest), 10 on the processor (smooth).
+- On the card this is slower than in `benchmark.py` (about 3 900 for the turning planes): here each cut is followed by the writing of a video image, there the cuts follow each other.
+- For the whole program, the turning planes take 4.4 s on the processor and 2.5 s on the card, and 12.8 s and 2.4 s with the smooth cut. Reading the file and writing the video take most of the rest.
+- In the viewer: 74 images per second on the card (smooth), 23 on the processor (nearest), 10 on the processor (smooth).
 
 ![The viewer on the croissant](images/viewer_croissant.png)
 

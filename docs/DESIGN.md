@@ -118,9 +118,14 @@ Memory: three `height Ã— width` arrays of float64. For the biggest cut of a 500Â
 
 ## 8. The CUDA version
 
-`slicing_gpu.py` contains a kernel in C: the loop version without its two loops. The card starts one thread per pixel, and each thread does the steps of section 4 for its own row and column. Two threads never write the same pixel, so they do not have to wait for each other.
+`slicing_gpu.py` contains two kernels in C: the loop version without its two loops.
 
-- The volume is copied once to the card. For each cut, only the points go to the card and only the image comes back.
+1. `find_rows` runs one thread per row: where the row starts, its step `dp`, its length, and its column in the image.
+2. `cut` runs one thread per pixel: it reads its row, computes its point and reads the voxel.
+
+Two threads never write the same place, so they do not have to wait for each other. The card does its work in order, so all the rows are ready when `cut` starts. One kernel would be enough, but then each pixel would compute its whole row again (see EXPERIMENT.md).
+
+- The volume is copied once to the card. For each cut, only the points go to the card and only the image comes back, through a buffer of pinned memory, which the card copies faster.
 - The checks of the shape stay in Python (`check_shape`), so both versions reject the same shapes.
 - `--fmad=false`: by default the compiler does `a * b + c` in one step, with one rounding instead of two. It is more precise, but different from NumPy. Without it, and with 64-bit numbers, the images are exactly the same.
 

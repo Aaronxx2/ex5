@@ -21,8 +21,8 @@ from viewer import gray_limits, open_on_best_device, to_gray, to_square
 
 # Cuts per second in the worst case, measured by benchmark.py: the table of docs/EXPERIMENT.md.
 SIZES = [32, 64, 128, 256, 500, 1000]
-NUMPY = [11146, 6796, 2674, 292, 46, 11]
-CUDA = [12162, 12981, 10020, 6881, 2642, 768]
+NUMPY = [8087, 5338, 2336, 221, 48, 11]
+CUDA = [7685, 6645, 6319, 7667, 3878, 1147]
 
 INK, GRAY, GRID = "#191919", "#666666", "#e7e7e7"
 
@@ -34,13 +34,13 @@ def draw_speed(png_path):
     area.set_yscale("log")
     area.axhline(30, color=GRAY, linewidth=1.2, dashes=(5, 3), zorder=1)
     area.text(31, 32, "30: the minimum asked in matala 1", color=GRAY, fontsize=9, va="bottom")
-    for name, speeds, color in [("NVIDIA card (CUDA)", CUDA, "#257de0"), ("Processor (NumPy)", NUMPY, "#f47230")]:
+    for name, speeds, color in [("NVIDIA card (CUDA)", CUDA, "#257de0"), ("NumPy, 1 core", NUMPY, "#f47230")]:
         area.plot(SIZES, speeds, color=color, linewidth=2, marker="o", markersize=8,
                   markeredgecolor="white", markeredgewidth=1.5, zorder=3)
         area.annotate(f"{name}\n{speeds[-1]:,} per second", (SIZES[-1], speeds[-1]), xytext=(12, 0),
                       textcoords="offset points", va="center", color=INK, fontsize=10)
-    area.annotate("", (500, 2642 / 1.3), xytext=(500, 46 * 1.3), arrowprops=dict(arrowstyle="<->", color=GRAY))
-    area.text(480, 350, "57 times\nfaster", ha="right", va="center", color=INK, fontsize=10)
+    area.annotate("", (500, CUDA[4] / 1.3), xytext=(500, NUMPY[4] * 1.3), arrowprops=dict(arrowstyle="<->", color=GRAY))
+    area.text(480, 350, "81 times\nfaster", ha="right", va="center", color=INK, fontsize=10)
 
     area.set_xticks(SIZES, [f"{s}³" for s in SIZES])
     area.set_yticks([10, 100, 1000, 10000], ["10", "100", "1,000", "10,000"])

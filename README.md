@@ -12,7 +12,7 @@ In matala 5 the volume can be explored live: click on a point, turn the plane ar
 
 | | Matala 1 | Matala 5 |
 |---|---|---|
-| Speed, 500³ volume, worst case | 45 cuts per second (NumPy) | about 2 800 cuts per second on an NVIDIA card (CUDA), **about 60 times faster, exactly the same images** |
+| Speed, 500³ volume, worst case | 48 cuts per second (NumPy, one core) | about 3 900 cuts per second on an NVIDIA card (CUDA), **about 80 times faster, exactly the same images** |
 | Image | nearest voxel | also smooth: mix of the 8 nearest voxels (`--smooth`) |
 | Choosing the planes | write the points by hand, or turn around the center of the volume | turn around a chosen point with an exact angle, move straight through the volume, or go smoothly through key planes |
 | Angles and distances | in voxels | in real millimeters, even when the voxels are not cubes |
@@ -53,7 +53,7 @@ python viewer.py MRHead_1.nrrd
 
 It uses the NVIDIA card when there is one, and the processor otherwise (`--cpu` forces the processor).
 
-On a 500³ volume, the croissant of the course, it shows 61 images per second on the card:
+On a 500³ volume, the croissant of the course, it shows 74 images per second on the card:
 
 ![The viewer on the croissant](docs/images/viewer_croissant.png)
 
@@ -163,7 +163,7 @@ flowchart LR
 | File | Main functions and classes |
 |---|---|
 | `slicing.py` | `check_shape`: is it a valid triangle or trapezoid? `extract_slice`: the cut. `read_nearest`, `read_smooth`: the value at a position |
-| `slicing_gpu.py` | `KERNEL`: the cut in CUDA C, one thread per pixel. `GpuVolume`: a volume copied to the card, with the same `extract_slice` |
+| `slicing_gpu.py` | `KERNEL`: the cut in CUDA C, one thread per row to find the rows, then one thread per pixel. `GpuVolume`: a volume copied to the card, with the same `extract_slice` |
 | `Ex0.py` | `load_volume`, `read_rows`: the files. `to_frame`, `error_frame`: an image of the video. `save_video`: the MP4. `main`: all the steps in order |
 | `trajectory.py` | `View`: a plane as a center, a direction and a size in mm. `turn_around`, `sweep`, `path`: lists of views. `corners`: a view as the 4 points of a CSV row |
 | `make_planes.py` | `rotating_planes`, `random_planes`: lists of planes. `write_planes`: the CSV |
