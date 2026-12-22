@@ -82,6 +82,7 @@ Cuts per second:
 | 500³ | 46 | 2 642 | 57 | 194 | 5 142 | 27 |
 | 1000³ | 11 | 768 | 69 | 34 | 2 310 | 68 |
 
+- The speed on the card changes from one run to the next: 4 more runs at 500³ gave 2 743 to 3 076 cuts per second for the worst case, and 5 076 to 5 533 for the random planes.
 - The bigger the volume, the bigger the gain. Under about 64³ there is almost no gain: starting the kernel takes longer than the cut.
 - The NumPy version uses one core of the processor, so this is not a comparison with the best possible CPU version.
 - The kernel uses 64-bit numbers like NumPy, and gives exactly the same images. In a first test on 60 big cuts, 32-bit numbers were about 2 times faster but changed 101 891 of the 21 million pixels, so we kept 64 bits.

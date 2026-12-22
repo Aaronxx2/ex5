@@ -8,6 +8,8 @@ It also makes lists of planes that follow a movement, and has a viewer to choose
 
 It does not edit the volume or do any medical analysis.
 
+The first version was written for Ex1. Ex5 improves it: FR-11 to FR-16 are new.
+
 References: the exercise text (Ex1, Intro2SE), the lectures of 21 and 25 October 2026.
 
 ### Terms
