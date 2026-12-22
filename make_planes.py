@@ -104,6 +104,19 @@ def random_planes(shape, count, seed):
     return planes
 
 
+def write_planes(csv_path, planes):
+    # Writes the planes in the format of Ex0.py, one per row.
+    with csv_path.open("w", newline="", encoding="utf-8") as csv_file:
+        writer = csv.writer(csv_file)
+        writer.writerow(HEADER)
+        for points in planes:
+            # 6 decimals so the side lengths stay equal within EPS.
+            row = [len(points)] + [f"{value:.6f}" for point in points for value in point]
+            # A triangle has 3 points: the last 3 cells stay empty.
+            row += [""] * (len(HEADER) - len(row))
+            writer.writerow(row)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Write a CSV of planes for a volume (turning around the center, or random).")
     parser.add_argument("nrrd_file", type=Path)
@@ -125,15 +138,7 @@ def main(argv=None):
         planes = rotating_planes(shape, args.count, args.axis)
     else:
         planes = random_planes(shape, args.count, args.seed)
-    with args.csv_file.open("w", newline="", encoding="utf-8") as csv_file:
-        writer = csv.writer(csv_file)
-        writer.writerow(HEADER)
-        for points in planes:
-            # 6 decimals so the side lengths stay equal within EPS.
-            row = [len(points)] + [f"{value:.6f}" for point in points for value in point]
-            # A triangle has 3 points: the last 3 cells stay empty.
-            row += [""] * (len(HEADER) - len(row))
-            writer.writerow(row)
+    write_planes(args.csv_file, planes)
     print(f"Saved {len(planes)} planes: {args.csv_file.resolve()}")
 
 
