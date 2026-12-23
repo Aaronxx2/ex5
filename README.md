@@ -61,7 +61,7 @@ It uses the NVIDIA card when there is one, else all the cores of the processor w
 
 ![The three views on MRHead, with the chosen plane as an orange line](docs/images/viewer_three.png)
 
-On a 500³ volume, the croissant of the course, it shows about 60 images per second on the card, and 53 with Numba (11 with NumPy only):
+On a 500³ volume, the croissant of the course, it shows about 50 to 70 images per second on the card or with Numba (11 with NumPy only):
 
 ![The viewer on the croissant](docs/images/viewer_croissant.png)
 
