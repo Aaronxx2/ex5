@@ -17,14 +17,15 @@ import numpy as np
 import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QKeySequence, QMatrix4x4, QPalette
+from PySide6.QtGui import QAction, QColor, QKeySequence, QMatrix4x4, QPalette, QSurfaceFormat
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget, QMainWindow,
+                               QFormLayout, QGraphicsSimpleTextItem, QGroupBox, QHBoxLayout, QLabel, QListWidget, QMainWindow,
                                QMessageBox, QProgressDialog, QPushButton, QSlider, QSpinBox, QSplitter,
                                QTabWidget, QVBoxLayout, QWidget)
 
 from Ex0 import Row, check_rows, frame_size, gray_scale, load_volume, make_frame, plane_size, read_rows, save_video
 from make_planes import write_planes
+from orientation import along, letters, plane_line, read_directions, slice_image, three_slices
 from slicing import check_shape, four_points
 from trajectory import View, corners, full_size, path, read_spacing, start_turn, sweep, turn_around
 from versions import open_fastest
@@ -151,6 +152,124 @@ class Number(QWidget):
         self.set_range(self.box.minimum(), self.box.maximum(), value)
 
 
+class Sides:
+    # The letters on the 4 sides of an image: which side of the patient is there.
+    HELP = ("Sides of the patient: L left, R right, A front (anterior), P back (posterior), "
+            "S head (superior), I feet (inferior)")
+
+    def __init__(self, box):
+        self.box = box
+        self.items = [QGraphicsSimpleTextItem(box) for _ in range(4)]  # left, right, top, bottom
+        for item in self.items:
+            item.setBrush(QColor("#8fd3ff"))
+            item.setZValue(100)
+            font = item.font()
+            font.setPointSize(12)
+            font.setBold(True)
+            item.setFont(font)
+        box.sigResized.connect(self.place)
+
+    def show(self, right, down, directions):
+        # right, down: the directions of the image, in mm along x, y and z. None: no letters.
+        for item, side in zip(self.items, (None,) * 4 if right is None else (-right, right, -down, down)):
+            item.setText("" if side is None else letters(side, directions))
+        self.place()
+
+    def place(self, *_):
+        width, height = self.box.width(), self.box.height()
+        sizes = [(item.boundingRect().width(), item.boundingRect().height()) for item in self.items]
+        places = [(6, (height - sizes[0][1]) / 2), (width - sizes[1][0] - 6, (height - sizes[1][1]) / 2),
+                  ((width - sizes[2][0]) / 2, 4), ((width - sizes[3][0]) / 2, height - sizes[3][1] - 4)]
+        for item, place in zip(self.items, places):
+            item.setPos(*place)
+
+
+class SliceBox(pg.ViewBox):
+    # The mouse on a slice: click or drag to choose the point, wheel to change the layer.
+    pointed = Signal(float, float)
+    scrolled = Signal(int)
+
+    def mouseClickEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.point(event)
+
+    def mouseDragEvent(self, event, axis=None):
+        if event.button() == Qt.LeftButton:
+            self.point(event)
+
+    def point(self, event):
+        event.accept()
+        place = self.mapToView(event.pos())
+        self.pointed.emit(place.x(), place.y())
+
+    def wheelEvent(self, event, axis=None):
+        event.accept()
+        self.scrolled.emit(1 if event.delta() > 0 else -1)
+
+
+class SliceView(pg.GraphicsLayout):
+    # One of the three slices through the pivot (see orientation.py).
+    # It is a part of the picture and not a widget: Qt draws the whole window again for each
+    # widget that changes, so 4 widgets were 2 times slower than 4 parts of one widget.
+    moved = Signal(object)  # the new pivot
+
+    def __init__(self):
+        super().__init__()
+        self.setToolTip("Click or drag: moves the pivot. Wheel: next slice.\n" + Sides.HELP)
+        self.title = self.addLabel("", row=0, col=0, color="#9aa3ad", size="9pt")
+        self.box = SliceBox(lockAspect=True, invertY=True, enableMenu=False)
+        self.addItem(self.box, row=1, col=0)
+        self.item = pg.ImageItem(axisOrder="row-major")
+        self.box.addItem(self.item)
+        pen = pg.mkPen("#8fd3ff", width=1, style=Qt.DotLine)
+        self.lines = [pg.InfiniteLine(angle=90, pen=pen), pg.InfiniteLine(angle=0, pen=pen)]
+        self.plane = pg.InfiniteLine(angle=0, pen=pg.mkPen(ACCENT, width=1.5))  # the chosen plane, seen from its side
+        for line in (*self.lines, self.plane):
+            self.box.addItem(line)
+        self.sides = Sides(self.box)
+        self.box.pointed.connect(self.point)
+        self.box.scrolled.connect(self.scroll)
+
+    def set_volume(self, volume, spacing, directions, cut):
+        self.volume, self.spacing, self.cut = volume, spacing, cut
+        right, down = [np.eye(3)[axis] * sign for axis, sign in (cut.right, cut.down)]
+        self.sides.show(right, down, directions)
+        width, height = [volume.shape[axis] * spacing[axis] for axis, _ in (cut.right, cut.down)]
+        # The middle of the first voxel is at 0.
+        self.place = QRectF(-spacing[cut.right[0]] / 2, -spacing[cut.down[0]] / 2, width, height)
+        self.box.setRange(self.place, padding=0.02)
+
+    def show_pivot(self, pivot, low, high):
+        self.pivot = pivot
+        self.item.setImage(to_gray(slice_image(self.volume, pivot, self.cut), low, high), autoLevels=False, levels=(0, 255))
+        self.item.setRect(self.place)
+        for line, arrow in zip(self.lines, (self.cut.right, self.cut.down)):
+            line.setValue(along(arrow, pivot[arrow[0]], self.volume.shape) * self.spacing[arrow[0]])
+        axis = self.cut.through[0]
+        self.title.setText(f"{self.cut.name}, {'xyz'[axis]} = {pivot[axis]:.0f}")
+
+    def show_plane(self, point, normal):
+        line = None if point is None else plane_line(point, normal, self.pivot, self.cut, self.volume.shape, self.spacing)
+        self.plane.setVisible(line is not None)
+        if line is not None:
+            self.plane.setAngle(float(np.degrees(np.arctan2(line[1][1], line[1][0]))))
+            self.plane.setPos(line[0].tolist())
+
+    def point(self, right, down):
+        self.move_to({arrow[0]: along(arrow, place / self.spacing[arrow[0]], self.volume.shape)
+                      for arrow, place in ((self.cut.right, right), (self.cut.down, down))})
+
+    def scroll(self, steps):
+        axis, sign = self.cut.through
+        self.move_to({axis: self.pivot[axis] + sign * steps})
+
+    def move_to(self, values):
+        pivot = self.pivot.copy()
+        for axis, value in values.items():
+            pivot[axis] = min(max(value, 0), self.volume.shape[axis] - 1)
+        self.moved.emit(pivot)
+
+
 class Scene3D(gl.GLViewWidget):
     # The box of the volume, its surface as points, and the plane with its image inside.
 
@@ -273,11 +392,14 @@ class Viewer(QMainWindow):
         self.import_action = action("Import CSV", "Ctrl+I", self.ask_import)
         self.csv_action = action("Save CSV", "Ctrl+S", self.ask_csv)
         self.mp4_action = action("Save MP4", "Ctrl+M", self.ask_mp4)
+        self.three_action = action("Three views", "Ctrl+T", self.show_three_views)
+        self.three_action.setCheckable(True)
+        self.three_action.setToolTip("Three views (Ctrl+T): from above, from the front and from the side, at the pivot")
 
     def make_image_panel(self):
         self.picture = pg.GraphicsLayoutWidget()
         self.picture.setBackground("#000000")
-        self.area = self.picture.addViewBox(lockAspect=True, invertY=True, enableMenu=False)
+        self.area = self.picture.addViewBox(row=1, col=1, lockAspect=True, invertY=True, enableMenu=False)
         self.item = pg.ImageItem(axisOrder="row-major")
         self.area.addItem(self.item)
         # The pivot is always in the middle of the plane.
@@ -285,6 +407,12 @@ class Viewer(QMainWindow):
                                    brush=pg.mkBrush(0, 0, 0, 0))
         self.area.addItem(self.cross)
         self.picture.scene().sigMouseClicked.connect(self.image_clicked)
+        self.picture.setToolTip("Click: chooses the pivot. Wheel: zoom.\n" + Sides.HELP)
+        self.sides = Sides(self.area)
+
+        self.slices = [SliceView() for _ in range(3)]  # shown when the user asks for them
+        for part in self.slices:
+            part.moved.connect(self.set_pivot)
 
         self.play = QPushButton("Play")
         self.play.setCheckable(True)
@@ -344,7 +472,7 @@ class Viewer(QMainWindow):
         for number in (*self.pivot, self.depth, self.yaw, self.pitch, self.roll, self.size_box):
             number.changed.connect(self.plane_changed)
         for number in (self.black, self.white):
-            number.changed.connect(self.redraw)
+            number.changed.connect(self.levels_changed)
         self.smooth.toggled.connect(self.redraw)
         self.faces.currentIndexChanged.connect(self.reset_direction)
 
@@ -420,6 +548,7 @@ class Viewer(QMainWindow):
         try:
             volume = load_volume(nrrd_path)
             spacing = read_spacing(nrrd_path)
+            directions = read_directions(nrrd_path)
             cutter, device = open_fastest(volume, self.cpu)
             low, high = gray_limits(volume)
             self.scene.set_volume(volume, spacing, low + 0.15 * (high - low))
@@ -427,6 +556,9 @@ class Viewer(QMainWindow):
             QApplication.restoreOverrideCursor()
         self.cutter, self.device, self.spacing, self.name = cutter, device, spacing, Path(nrrd_path).stem
         self.shape, self.scale = volume.shape, gray_scale(volume)
+        self.directions = directions
+        for part, cut in zip(self.slices, three_slices(directions)):
+            part.set_volume(volume, spacing, directions, cut)
         self.set_views([])
         self.keys.clear()
         self.show_keys()
@@ -444,7 +576,7 @@ class Viewer(QMainWindow):
         self.smooth.blockSignals(False)
 
         self.body.setEnabled(True)
-        for action in (self.import_action, self.csv_action, self.mp4_action):
+        for action in (self.import_action, self.csv_action, self.mp4_action, self.three_action):
             action.setEnabled(True)
         size = " x ".join(str(s) for s in volume.shape)
         voxel = " x ".join(f"{s:.3g}" for s in spacing)
@@ -494,17 +626,51 @@ class Viewer(QMainWindow):
 
     # -- Showing a plane
 
+    def chosen_pivot(self):
+        return np.array([box.value() for box in self.pivot])
+
     def chosen_view(self):
         # The plane described by the first tab.
         turn = start_turn(self.faces.currentData(), self.yaw.value(), self.pitch.value(), self.roll.value())
-        pivot = np.array([box.value() for box in self.pivot])
+        pivot = self.chosen_pivot()
         center = pivot + self.depth.value() * turn[:, 2] / self.spacing
         return View(center, turn, self.size_box.value())
 
     def plane_changed(self):
         if self.cutter is not None:
             self.play.setChecked(False)
+            self.show_slices()
             self.show_view(self.chosen_view())
+
+    def levels_changed(self):
+        if self.cutter is not None:
+            self.show_slices()
+            self.redraw()
+
+    # -- The three slices at the pivot
+
+    def show_three_views(self):
+        # The free plane is always at the bottom right; alone, it takes all the place.
+        for part, (row, col) in zip(self.slices, ((0, 0), (0, 1), (1, 0))):
+            if self.three_action.isChecked():
+                self.picture.addItem(part, row, col)
+            else:
+                self.picture.removeItem(part)
+        QTimer.singleShot(0, self.fit_image)  # when the parts have their new size
+        self.show_slices()
+        self.redraw()
+
+    def show_slices(self):
+        if self.three_action.isChecked():
+            for part in self.slices:
+                part.show_pivot(self.chosen_pivot(), self.black.value(), self.white.value())
+
+    def show_directions(self, point, right, down):
+        # The letters around the image, and the line of the plane on the three slices.
+        self.sides.show(right, down, self.directions)
+        if self.three_action.isChecked():
+            for part in self.slices:
+                part.show_plane(point, None if point is None else np.cross(right, down))
 
     def reset_direction(self):
         for number in (self.yaw, self.pitch, self.roll):
@@ -557,6 +723,7 @@ class Viewer(QMainWindow):
         half = self.view.size / 2
         self.item.setRect(QRectF(-half - width / 2, -half + height / 2, gray.shape[1] * width, gray.shape[0] * height))
         self.scene.show_plane(gray, *view_place(self.view, self.spacing, self.scene.middle))
+        self.show_directions(self.view.center, self.view.turn[:, 0], self.view.turn[:, 1])
 
     def redraw_csv(self):
         row = self.view
@@ -567,15 +734,19 @@ class Viewer(QMainWindow):
         self.item.setRect(QRectF(0, 0, frame.shape[1], frame.shape[0]))
         if row.error:
             self.scene.set_plane_visible(False)
+            self.show_directions(None, None, None)
             return
         height, width = plane_size(row.points)  # the frame without its black border
         top, left = (frame.shape[0] - height) // 2, (frame.shape[1] - width) // 2
-        self.scene.show_plane(frame[top:top + height, left:left + width],
-                              *row_place(row.points, self.spacing, self.scene.middle))
+        corner, right, down, border = row_place(row.points, self.spacing, self.scene.middle)
+        self.scene.show_plane(frame[top:top + height, left:left + width], corner, right, down, border)
+        self.show_directions(np.array(row.points[0]), right, down)
 
     def image_clicked(self, event):
         if self.cutter is None or self.from_csv or event.button() != Qt.LeftButton:
             return
+        if not self.area.sceneBoundingRect().contains(event.scenePos()):
+            return  # on one of the three slices
         position = self.area.mapSceneToView(event.scenePos())
         self.move_pivot(position.x(), position.y())
 
@@ -585,6 +756,9 @@ class Viewer(QMainWindow):
         point = self.view.center + moved / self.spacing
         if self.play.isChecked() or np.any(point < 0) or np.any(point > [b.box.maximum() for b in self.pivot]):
             return  # outside the volume
+        self.set_pivot(point)
+
+    def set_pivot(self, point):
         for box, value in zip(self.pivot, point):
             box.set_value(value)
         self.depth.set_value(0)
@@ -737,6 +911,11 @@ def main(argv=None):
     parser.add_argument("--cpu", action="store_true", help="do not use the graphics card")
     args = parser.parse_args(argv)
 
+    # Do not wait for the screen each time a part of the window is drawn: with several parts
+    # (image, 3D) these waits add up, and the image follows the mouse less well.
+    surface = QSurfaceFormat.defaultFormat()
+    surface.setSwapInterval(0)
+    QSurfaceFormat.setDefaultFormat(surface)
     app = QApplication(sys.argv[:1])
     dark_theme(app)
     window = Viewer(args.cpu)

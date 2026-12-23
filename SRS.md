@@ -73,6 +73,8 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | FR-17 | When asked, the system shall compute the cuts on all the cores of the processor, with exactly the same images as FR-4. | My choice |
 | FR-18 | When the user does not choose, the system shall take NumPy for a small job, else the card, else Numba, and print which one. A version that is missing or fails to start shall be replaced by the next one; a version asked by the user shall not. | My choice |
 | FR-19 | The viewer shall open a CSV of planes, show the frame of each row and its place in 3D, and save the same video as `Ex0.py`. | My choice |
+| FR-20 | The viewer shall show the axial, coronal and sagittal slices at the pivot at the same time, and moving the pivot on one of them shall move the others and the chosen plane. | My choice, usual in medical viewers |
+| FR-21 | When the file gives the directions of its axes, the viewer shall write the sides of the patient (L, R, A, P, S, I) around each image, with the left of the patient on the right of the axial and coronal slices. When it does not, it shall write nothing. | My choice, usual in medical viewers |
 
 ### Errors
 
@@ -114,6 +116,8 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | FR-17 | `test_numba.py` (all) |
 | FR-18 | `test_versions.py` (all) |
 | FR-19 | `test_viewer.py::test_imported_csv_gives_the_same_video_as_ex0`, `test_imported_csv_on_the_screen_and_back`, `test_a_wrong_csv_changes_nothing`, `test_csv_shape_is_at_the_right_place_in_3d` |
+| FR-20 | `test_viewer.py::test_three_views_follow_the_pivot`, `test_click_on_a_slice_moves_everything`, `test_three_views_with_a_csv`, `test_three_views_can_be_closed_and_opened_again` |
+| FR-21 | `test_orientation.py` (all), `test_viewer.py::test_letters_follow_the_plane` |
 | ER-1 | `test_ex0.py::test_missing_file_gives_an_error` |
 | ER-2, ER-3 | `test_ex0.py::test_bad_planes_get_an_error_frame_and_the_others_are_cut`, `test_only_bad_planes_still_make_a_video`, `test_professor_example` |
 | ER-2 | `test_bad_input.py::test_bad_rows_give_the_row_number`, `test_nan_and_inf_are_rejected`, `test_empty_csv` |

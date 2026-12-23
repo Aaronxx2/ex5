@@ -141,6 +141,15 @@ In the viewer (cut, 2D image and 3D view), smooth, images per second:
 
 This is where Numba and the card change something for the user: the image follows the mouse. The cut takes about 1 ms, the rest of the time is the display. So for the viewer, a computer without an NVIDIA card is now as good as one with a card.
 
+The three views, on battery and without the card (Numba, screen of 60 Hz), images per second while the plane turns:
+
+| Volume | One view | Three views, first version | Three views, now |
+|---|---|---|---|
+| MRHead | 32 | 14 | 46 |
+| 500³ (croissant) | 24 | 12 | 31 |
+
+The slices themselves were not the problem. Qt showed the whole window again for each view that changed, and waited for the screen each time. Now the four images are in one drawing area, and the window does not wait for the screen; the single view gains too (52 and 39).
+
 ### On a real 500³ volume: the croissant
 
 `benchmark.py` uses random bytes. This is the whole program on `croissant.nrrd` (DATASET.md), 100 planes per CSV made by `make_planes.py`, one run each, same computer. Cuts per second printed by `Ex0.py`:

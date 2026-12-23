@@ -157,7 +157,16 @@ Two threads never write the same place, so they do not have to wait for each oth
 - **Path**: between two key planes, there is always one axis and one angle that go from the first direction to the second. The plane turns around this axis little by little, with `t²(3 - 2t)` to start and stop slowly.
 - The pixels of a cut are 1 voxel wide, not 1 mm. The viewer and its videos stretch the image to the real proportions; `Ex0.py` does not, it keeps the pixels of the professor's algorithm. A CSV opened in the viewer is shown like in `Ex0.py`, because the code is the same (`make_frame`).
 
-## 10. Ideas we did not keep
+## 10. The sides of the patient
+
+A NRRD file can store the axes in any order and direction. In MRHead x goes to the back, y to the feet and z to the right. The header says it: `space` (for example left-posterior-superior) and `space directions` (one vector per axis). `orientation.py` reads them, so nothing is written by hand for one file.
+
+- **Letters**: a direction of the image is changed from the axes of the volume to left / posterior / superior. A side is written when it counts for more than sin(22.5°), so a tilted plane can have two letters ("AR").
+- **Three slices**: for each side of the patient we take the nearest axis of the volume, then turn the image like in medical viewers. These slices follow the axes, so they are read directly in the array, without the algorithm of section 4.
+- **Line of the plane**: where the chosen plane crosses a slice, computed from the point and the normal of the plane, in mm.
+- The free plane "Facing x, y, z" is not turned like this, because `trajectory.py` and the saved CSV files use it. So its left and right can be exchanged compared to the three views: the letters say it.
+
+## 11. Ideas we did not keep
 
 | Idea | Why not |
 |---|---|

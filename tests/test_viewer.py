@@ -14,7 +14,8 @@ pytest.importorskip("PySide6")
 pytest.importorskip("pyqtgraph")
 pytest.importorskip("OpenGL")
 
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 import Ex0
@@ -193,3 +194,66 @@ def test_without_card_and_numba_the_viewer_uses_numpy(monkeypatch):
     cutter, device = viewer.open_fastest(np.ones((5, 5, 5), dtype=np.uint8))
     assert device == "NumPy"
     assert cutter.extract_slice([0, 0, 0], [0, 3, 0], [3, 0, 0], [3, 3, 0], smooth=True).max() == 1
+
+
+def test_three_views_follow_the_pivot(window):
+    window.three_action.trigger()
+    assert all(part.scene() is window.picture.scene() for part in window.slices)
+    window.white.box.setValue(250)
+    window.set_pivot(SPOT)
+    for widget in window.slices:
+        # The bright voxel is on the three slices, where the two lines cross.
+        row, col = np.unravel_index(widget.item.image.argmax(), widget.item.image.shape)
+        assert widget.item.image[row, col] == 255
+        place = widget.item.mapToParent(QPointF(col + 0.5, row + 0.5))
+        assert [line.value() for line in widget.lines] == pytest.approx([place.x(), place.y()])
+    assert np.allclose(window.view.center, SPOT)  # and the free plane goes through it
+
+
+def test_click_on_a_slice_moves_everything(window):
+    window.show()
+    window.three_action.trigger()
+    QApplication.processEvents()
+    widget = window.slices[0]  # no directions in the file: facing x, z to the right, y down
+    place = widget.box.mapViewToScene(QPointF(20 * SPACING[2], 25))
+    QTest.mouseClick(window.picture.viewport(), Qt.LeftButton, pos=window.picture.mapFromScene(place))
+    assert [box.value() for box in window.pivot] == pytest.approx([19.5, 25, 20], abs=0.5)
+    assert window.slices[2].title.text == "Facing z, z = 20"
+    widget.box.scrolled.emit(1)
+    assert window.pivot[0].value() == 20.5
+    for _ in range(100):
+        widget.box.scrolled.emit(1)
+    assert window.pivot[0].value() == SHAPE[0] - 1  # stays in the volume
+
+
+def test_letters_follow_the_plane(window):
+    def texts():
+        return [item.text() for item in window.sides.items]
+    assert texts() == [""] * 4  # the file does not say where the sides are
+    window.directions = np.array([[0, 1, 0], [0, 0, -1], [-1, 0, 0]])  # like MRHead
+    window.redraw()
+    assert texts() == ["A", "P", "S", "I"]  # the head from its side
+    window.roll.box.setValue(90)
+    assert texts() == ["S", "I", "P", "A"]
+
+
+def test_three_views_with_a_csv(window, tmp_path):
+    (tmp_path / "planes.csv").write_text(CSV)
+    window.three_action.trigger()
+    window.import_csv(tmp_path / "planes.csv")
+    assert any(widget.plane.isVisible() for widget in window.slices)
+    window.time.setValue(2)  # the row with an error
+    assert not any(widget.plane.isVisible() for widget in window.slices)
+
+
+def test_three_views_can_be_closed_and_opened_again(window):
+    window.show()
+    big = window.area.width()
+    for _ in range(2):
+        window.three_action.trigger()
+        QApplication.processEvents()
+        assert window.area.width() < 0.6 * big
+        window.three_action.trigger()
+        QApplication.processEvents()
+        assert window.area.width() == pytest.approx(big, abs=2)
+        assert all(part.scene() is None for part in window.slices)
