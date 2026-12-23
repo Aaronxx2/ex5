@@ -5,6 +5,7 @@ import sys
 import textwrap
 import time
 from collections import namedtuple
+from functools import lru_cache
 from itertools import zip_longest
 from pathlib import Path
 
@@ -150,9 +151,26 @@ def make_frame(row, cut, low, high, frame_height, frame_width):
     return to_frame(cut(*four_points(row.points)), low, high, frame_height, frame_width)
 
 
+def gray_levels(values, low, high):
+    # Gray scale from low (black) to high (white).
+    return np.clip((values - low) / (high - low) * 255, 0, 255).astype(np.uint8)
+
+
+@lru_cache(maxsize=4)
+def gray_table(dtype, low, high):
+    # The gray of every value that a voxel of 8 or 16 bits can have. The place in the table is
+    # the bits of the value read as a positive number: -1 (int16) is at 65535.
+    values = np.arange(256 ** dtype.itemsize, dtype=f"u{dtype.itemsize}").view(dtype)
+    return gray_levels(values, low, high)
+
+
 def to_frame(image, low, high, frame_height, frame_width):
-    # Gray scale from low (black) to high (white), image in the middle of a black frame.
-    pixels = np.clip((image - low) / (high - low) * 255, 0, 255).astype(np.uint8)
+    # The image in gray, in the middle of a black frame.
+    if image.dtype.kind in "iu" and image.dtype.itemsize <= 2 and image.dtype.isnative:
+        # The formula once per possible value and not once per pixel: about 4 times faster.
+        pixels = gray_table(image.dtype, low, high)[image.view(f"u{image.dtype.itemsize}")]
+    else:
+        pixels = gray_levels(image, low, high)
     frame = np.zeros((frame_height, frame_width), dtype=np.uint8)
     top = (frame_height - pixels.shape[0]) // 2
     left = (frame_width - pixels.shape[1]) // 2

@@ -22,9 +22,9 @@ from viewer import gray_limits, to_gray, to_square
 
 # Cuts per second in the worst case, measured by benchmark.py: the table of docs/EXPERIMENT.md.
 SIZES = [32, 64, 128, 256, 500, 1000]
-CUDA = [9993, 9998, 10275, 8983, 4858, 1056]
-NUMBA = [14149, 14189, 12097, 7529, 2058, 287]
-NUMPY = [9841, 6126, 2278, 254, 47, 11]
+CUDA = [12188, 7432, 13432, 12130, 4858, 1200]
+NUMBA = [32855, 27822, 19659, 9120, 2015, 298]
+NUMPY = [11906, 5314, 2446, 213, 43, 11]
 
 INK, GRAY, GRID = "#191919", "#666666", "#e7e7e7"
 
@@ -45,7 +45,7 @@ def draw_speed(png_path):
     area.set_xticks(SIZES, [f"{s}³" for s in SIZES])
     area.set_yticks([10, 100, 1000, 10000], ["10", "100", "1,000", "10,000"])
     area.minorticks_off()
-    area.set_ylim(7, 25000)
+    area.set_ylim(7, 60_000)
     area.grid(axis="y", color=GRID, linewidth=0.8)
     area.set_axisbelow(True)
     area.tick_params(length=0, colors=GRAY)

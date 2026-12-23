@@ -90,6 +90,7 @@ Bugs found by the tests in the real code:
 | `test_ex0.py::test_bad_csv_file_stops_and_keeps_an_old_video` | empty file, no plane, no header, other header | error, old file not changed | ER-4 |
 | `test_ex0.py::test_error_while_writing_leaves_no_half_video` | error after 0, 1 and 30 frames | old file not changed, no temporary file | ER-4 |
 | `test_ex0.py::test_same_value_same_gray_in_every_frame` | value 100 in two images with different maximums | same gray 127 in both | FR-9 |
+| `test_ex0.py::test_gray_table_gives_the_same_gray_as_the_formula` | every value of 8 and 16 bits, signed or not, and types without a table | same gray as the formula | FR-9 |
 | `test_ex0.py::test_small_image_is_in_the_middle_of_a_black_frame` | 2 × 4 image, 16 × 16 frame | image in the middle, the rest black | FR-10 |
 | `test_make_planes.py::test_written_csv_is_read_back_by_ex0` | 12 turning planes, 12 random planes | `Ex0.py` reads 12 rows back and every shape is valid | FR-2, FR-3 |
 | `test_smooth.py` (4 tests) | volume that grows regularly, points on the voxels, random volumes | the exact value between the voxels, same as nearest on the voxels, never outside the range | FR-12 |

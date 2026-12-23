@@ -11,7 +11,7 @@ Ex0.py
   check_rows()    check_shape() for every row, before writing anything
   open_fastest()  chooses NumPy, Numba or CUDA                (versions.py)
   extract_slice() for every row: the image E                  (slicing.py)
-  to_frame()      E -> gray levels 0..255, centered in a fixed size frame
+  to_frame()      E -> gray levels 0..255 (read in a table), centered in a fixed size frame
   error_frame()   for a plane that is not valid: the row number and the reason
   save_video()    frames -> MP4 (temporary file, renamed at the end)
 ```
@@ -143,7 +143,7 @@ Numba and CUDA need about 0.8 s to start, so on a small job NumPy finishes first
 Two threads never write the same place, so they do not have to wait for each other. The card does its work in order, so all the rows are ready when `cut` starts. One kernel would be enough, but then each pixel would compute its whole row again (see EXPERIMENT.md).
 
 - The volume is copied once to the card. For each cut, only the points go to the card and only the image comes back, through a buffer of pinned memory, which the card copies faster.
-- The checks of the shape stay in Python (`check_shape`), so both versions reject the same shapes.
+- The checks of the shape stay in Python (`check_shape`), so both versions reject the same shapes. They use plain numbers and not NumPy arrays: for 4 points it is 10 times faster.
 - `--fmad=false`: by default the compiler does `a * b + c` in one step, with one rounding instead of two. It is more precise, but different from NumPy. Without it, and with 64-bit numbers, the images are exactly the same.
 
 **Trilinear interpolation** (`--smooth`): the 8 voxels around the point are mixed along x (4 values), then y (2 values), then z (1 value). It was too slow with NumPy (12 cuts per second on 500³), Numba and the card make it possible live.

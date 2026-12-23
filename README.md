@@ -12,7 +12,7 @@ In matala 5 the volume can be explored live: click on a point, turn the plane ar
 
 | | Matala 1 | Matala 5 |
 |---|---|---|
-| Speed, 500³ volume, worst case | 47 cuts per second (NumPy, 1 core) | about **2 000 on all the cores (Numba, 44 times faster)** and **4 900 on an NVIDIA card (CUDA, about 100 times)**, exactly the same images |
+| Speed, 500³ volume, worst case | 43 cuts per second (NumPy, 1 core) | about **2 000 on all the cores (Numba, 47 times faster)** and **4 900 on an NVIDIA card (CUDA, 114 times)**, exactly the same images |
 | Image | nearest voxel | also smooth: mix of the 8 nearest voxels (`--smooth`) |
 | Choosing the planes | write the points by hand, or turn around the center of the volume | turn around a chosen point with an exact angle, move straight through the volume, or go smoothly through key planes |
 | Angles and distances | in voxels | in real millimeters, even when the voxels are not cubes |
@@ -20,7 +20,7 @@ In matala 5 the volume can be explored live: click on a point, turn the plane ar
 | Left and right | not known | read from the file, and written around each image |
 | Wrong planes | one wrong plane stopped the whole program; bases that are not parallel, or crossed sides, gave a wrong image | an error frame with the row and the reason, and the other planes are cut |
 | Choosing the version | only NumPy | `Ex0.py` and the viewer take the fastest one by themselves |
-| Tests | 113 | 310 |
+| Tests | 113 | 317 |
 
 **Speed.** Numba is the fastest on small volumes, the card on big ones:
 
@@ -218,7 +218,7 @@ ex5/
 
 ## Testing
 
-`python -m pytest` runs the 310 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba and the 20 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 317 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba and the 20 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 

@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 
 # Smallest length treated as non-zero (also the tolerance used in the assignment).
@@ -16,6 +18,25 @@ def length(v):
     return np.sqrt(np.sum(v * v, axis=-1))
 
 
+# The checks use plain Python numbers: for a few points, creating NumPy arrays takes
+# much longer than the computation. Same operations in the same order: same results.
+
+def minus(p, q):
+    return p[0] - q[0], p[1] - q[1], p[2] - q[2]
+
+
+def dot(u, v):
+    return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+
+
+def cross(u, v):
+    return u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]
+
+
+def norm(v):
+    return math.sqrt(dot(v, v))
+
+
 def check_shape(a1, a2, b, c):
     # Checks that a1, a2, b, c is a valid shape for the algorithm and returns
     # the points as NumPy arrays with the side length dab and the base length dbc.
@@ -23,18 +44,16 @@ def check_shape(a1, a2, b, c):
     # A triangle is a1 = a2 = a.
     # Convert each (x, y, z) point into a NumPy array of decimal numbers.
     # This allows vector operations such as b - a1 and movement between voxels.
-    a1 = np.array(a1, dtype=float)
-    a2 = np.array(a2, dtype=float)
-    b = np.array(b, dtype=float)
-    c = np.array(c, dtype=float)
+    points = np.array([a1, a2, b, c], dtype=float)
+    a1, a2, b, c = points.tolist()  # the same numbers, for the checks
 
-    if not np.all(np.isfinite([a1, a2, b, c])):
+    if not all(math.isfinite(value) for point in (a1, a2, b, c) for value in point):
         raise ValueError("A point has a coordinate that is nan or inf.")
 
-    dab = length(b - a1)  # Length of the side a1 -> b.
-    dac = length(c - a2)  # Length of the side a2 -> c.
-    dbc = length(c - b)  # Distance from b to c (big base).
-    d_small = length(a2 - a1)  # Distance from a1 to a2 (0 for a triangle).
+    dab = norm(minus(b, a1))  # Length of the side a1 -> b.
+    dac = norm(minus(c, a2))  # Length of the side a2 -> c.
+    dbc = norm(minus(c, b))  # Distance from b to c (big base).
+    d_small = norm(minus(a2, a1))  # Distance from a1 to a2 (0 for a triangle).
 
     # Degenerate shape: coincident points give an image of height 0
     # (dab) or a zero-length base (dbc) and would cause a division by zero.
@@ -60,13 +79,13 @@ def check_shape(a1, a2, b, c):
     else:
         check_trapezoid(a1, a2, b, c, d_small, dbc)
 
-    return a1, a2, b, c, dab, dbc
+    return *points, dab, dbc
 
 
 def check_triangle(a, b, c, dab):
     # a, b, c on one line (for example b and c on both sides of a) pass the
     # checks of check_shape but are not a triangle: c must be away from the line a -> b.
-    dist_c_line = length(np.cross(b - a, c - a)) / dab
+    dist_c_line = norm(cross(minus(b, a), minus(c, a))) / dab
     if dist_c_line < EPS:
         raise ValueError("Degenerate triangle: a, b and c are on the same line.")
 
@@ -80,34 +99,34 @@ def check_trapezoid(a1, a2, b, c, d_small, dbc):
         )
     # The 4 points must be on the same plane.
     # normal is perpendicular to the plane of a1, a2, b.
-    normal = np.cross(a2 - a1, b - a1)
-    if length(normal) < EPS:
+    normal = cross(minus(a2, a1), minus(b, a1))
+    if norm(normal) < EPS:
         raise ValueError("Degenerate trapezoid: a1, a2 and b are on the same line.")
     # distance from c to that plane, must be about 0
-    dist_c_plane = abs(np.dot(normal, c - a1)) / length(normal)
+    dist_c_plane = abs(dot(normal, minus(c, a1))) / norm(normal)
     if dist_c_plane >= EPS:
         raise ValueError(
             f"The 4 points are not on the same plane: c is {dist_c_plane:.4f} away from it."
         )
     # The bases a1 -> a2 and b -> c must be parallel: a2 must be on the line that goes
     # through a1 in the direction b -> c.
-    small_base, big_base = a2 - a1, c - b
-    dist_a2_line = length(np.cross(small_base, big_base)) / dbc
+    small_base, big_base = minus(a2, a1), minus(c, b)
+    dist_a2_line = norm(cross(small_base, big_base)) / dbc
     if dist_a2_line >= EPS:
         raise ValueError(
             f"Not a trapezoid: the bases a1 a2 and b c are not parallel "
             f"(a2 is {dist_a2_line:.4f} away)."
         )
     # Parallel but in opposite directions: the sides a1 -> b and a2 -> c cross each other.
-    if np.dot(small_base, big_base) < 0:
+    if dot(small_base, big_base) < 0:
         raise ValueError("The sides a1 -> b and a2 -> c cross each other: two points are probably swapped.")
 
 
 def image_size(dab, dbc):
     # Size of the image E: one row per step along the side, and one more column
     # than the base length, because x1 goes up to floor(d12) included.
-    height = int(np.ceil(dab - TINY))
-    width = int(np.floor(dbc + TINY)) + 1
+    height = math.ceil(dab - TINY)
+    width = math.floor(dbc + TINY) + 1
     return height, width
 
 

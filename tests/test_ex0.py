@@ -141,3 +141,12 @@ def test_small_image_is_in_the_middle_of_a_black_frame():
     assert frame.shape == (16, 16)
     assert np.all(frame[7:9, 6:10] == 255)
     assert np.count_nonzero(frame) == 8
+
+
+@pytest.mark.parametrize("dtype", ["u1", "i1", "u2", "i2", ">i2", "u4", "f4"])
+def test_gray_table_gives_the_same_gray_as_the_formula(dtype):
+    # Every value of 16 bits (of 8 bits for the small types), negative ones too.
+    image = np.arange(65536, dtype=np.uint16).view(np.int16).reshape(256, 256).astype(dtype)
+    for low, high in [(0, 255.0), (-5.0, 279.0), (-32768.0, 32767.0), (0, 1)]:
+        expected = np.clip((image - low) / (high - low) * 255, 0, 255).astype(np.uint8)
+        assert np.array_equal(Ex0.to_frame(image, low, high, 256, 256), expected)

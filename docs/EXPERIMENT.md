@@ -79,29 +79,29 @@ Worst case, cuts per second (in brackets: how many times NumPy):
 
 | Volume | NumPy, 1 core | Numba, 16 threads | CUDA |
 |---|---|---|---|
-| 32³ | 9 841 | 14 149 (1.4) | 9 993 (1.0) |
-| 64³ | 6 126 | 14 189 (2.3) | 9 998 (1.6) |
-| 128³ | 2 278 | 12 097 (5.3) | 10 275 (4.5) |
-| 256³ | 254 | 7 529 (30) | 8 983 (35) |
-| 500³ | 47 | 2 058 (44) | 4 858 (103) |
-| 1000³ | 10.9 | 287 (26) | 1 056 (97) |
+| 32³ | 11 906 | 32 855 (2.8) | 12 188 (1.0) |
+| 64³ | 5 314 | 27 822 (5.2) | 7 432 (1.4) |
+| 128³ | 2 446 | 19 659 (8.0) | 13 432 (5.5) |
+| 256³ | 213 | 9 120 (43) | 12 130 (57) |
+| 500³ | 42.6 | 2 015 (47) | 4 858 (114) |
+| 1000³ | 10.9 | 298 (27) | 1 200 (110) |
 
 Random planes:
 
 | Volume | NumPy, 1 core | Numba, 16 threads | CUDA |
 |---|---|---|---|
-| 32³ | 11 760 | 19 158 (1.6) | 11 250 (1.0) |
-| 64³ | 9 319 | 18 812 (2.0) | 11 175 (1.2) |
-| 128³ | 5 627 | 17 080 (3.0) | 11 021 (2.0) |
-| 256³ | 1 720 | 12 963 (7.5) | 10 552 (6.1) |
-| 500³ | 180 | 4 331 (24) | 7 285 (40) |
-| 1000³ | 37.6 | 1 200 (32) | 3 881 (103) |
+| 32³ | 13 098 | 34 709 (2.7) | 14 672 (1.1) |
+| 64³ | 7 326 | 35 974 (4.9) | 7 349 (1.0) |
+| 128³ | 5 022 | 34 403 (6.9) | 12 748 (2.5) |
+| 256³ | 1 351 | 16 586 (12) | 7 139 (5.3) |
+| 500³ | 146 | 4 820 (33) | 8 616 (59) |
+| 1000³ | 36.2 | 1 145 (32) | 3 842 (106) |
 
 ![The numbers of the worst case, as a graph](images/speed.png)
 
-- **Up to 128³, Numba is the fastest.** A cut takes less than 0.1 ms, and starting the card takes longer than that. On big volumes the card wins, by 2.4 times at 500³ and 3.7 times at 1000³ in the worst case.
+- **Up to 128³, Numba is the fastest.** A cut takes about 0.05 ms, and starting the card takes longer than that. On big volumes the card wins, by 2.4 times at 500³ and 4 times at 1000³ in the worst case.
 - **Most of the gain is not the card.** NumPy does each step on the whole image and moves big arrays in memory. Numba and CUDA finish a pixel before the next one, like the pseudo-code. In a separate test, Numba on 1 core was already 4.4 times faster than NumPy on the big cuts of the croissant (205 cuts per second instead of 46), and 7.9 times with the smooth cut (91 instead of 11.5).
-- The speed of the card changes from one day to the next: the worst case at 500³ gave between 3 243 and 4 868 cuts per second in our runs.
+- The speed changes from one run to the next, most of all on small volumes and on the card: at 32³ the 3 runs of the worst case on the card gave 7 372, 12 188 and 14 239 cuts per second, and at 500³ we got between 3 243 and 5 489 on different days.
 - The kernel uses 64-bit numbers like NumPy, and gives exactly the same images. 32-bit numbers are several times faster on the card, but in a test they changed 30 177 of 5.6 million pixels, so we kept 64 bits.
 - For the whole program on MRHead, `--gpu` and `--numba` do not help: the 100 cuts of `planes_100.csv` take 0.3 s with NumPy, and loading CuPy or Numba costs more than that. They are useful for big volumes, or when many cuts are made one after the other, like in the viewer.
 
@@ -117,14 +117,24 @@ Random planes:
 - The whole cut gains less than the kernel, because Python also has to prepare the cut and bring the image back.
 - Starting two kernels instead of one has a cost: under 128³ the new version is 5 to 16% slower.
 
+**The checks took longer than the cut.** On a small volume, most of the time was not the cut but `check_shape`: about 10 small NumPy arrays for 4 points. With plain Python numbers it takes 0.004 ms instead of 0.041. Old and new code in turns, 5 times each, worst case, cuts per second:
+
+| Volume | NumPy | Numba | CUDA |
+|---|---|---|---|
+| 32³ | 8 402 → 15 256 | 12 499 → 36 088 | 5 937 → 16 250 |
+| 64³ | 4 818 → 7 275 | 10 435 → 37 136 | 5 428 → 15 083 |
+| 128³ | 2 192 → 2 548 | 10 581 → 24 783 | 5 264 → 13 729 |
+
+On 32 000 shapes (22 146 valid and 9 854 wrong ones), the old and the new checks give the same numbers and the same messages.
+
 ### Trilinear interpolation and the viewer
 
 `python benchmark.py --numba --gpu --smooth --count 40`, 500³ volume, same computer, median of 3 runs:
 
 | Planes | NumPy, 1 core | Numba, 16 threads | CUDA |
 |---|---|---|---|
-| Worst case | 11.8 | 782 (66) | 3 840 (325) |
-| Random | 65.3 | 2 546 (39) | 5 901 (90) |
+| Worst case | 10.1 | 685 (68) | 3 864 (383) |
+| Random | 59.8 | 2 279 (38) | 6 655 (111) |
 
 ![The same cut with the nearest voxel and with the smooth cut](images/smooth.png)
 
@@ -163,7 +173,9 @@ The slices themselves were not the problem. Qt showed the whole window again for
 - Numba and CUDA are slower here than in `benchmark.py` (2 058 and 4 858 for the turning planes): here each cut is followed by the writing of a video image, there the cuts follow each other.
 - For the whole program, the turning planes take 4.4 s with NumPy, 2.7 s with Numba and 2.5 s with CUDA, and 12.8 s, 2.6 s and 2.4 s with the smooth cut. Reading the file and writing the video take most of the rest.
 
-The automatic choice, whole program (median of 3 runs for the first three columns, one run for the last):
+**Changing the image to gray took longer than the cut.** With the card, a cut of the croissant takes 0.27 ms, but `to_frame` took 3.1 ms. A voxel of 8 or 16 bits only has 256 or 65 536 possible values, so the gray of each value is now computed once and read in a table: 0.8 ms, with the same gray for every value. With the faster checks, the 100 turning planes take 2.85 s instead of 3.23 s (median of 5 runs, old and new in turns; the computer was slower that day than for the table below).
+
+The automatic choice, before these two changes, whole program (median of 3 runs for the first three columns, one run for the last):
 
 | Job | NumPy | Numba | CUDA | Automatic |
 |---|---|---|---|---|
