@@ -15,12 +15,12 @@ In matala 5 the volume can be explored live: click on a point, turn the plane ar
 | Speed, 500³ volume, worst case | 43 cuts per second (NumPy, 1 core) | about **2 000 on all the cores (Numba, 47 times faster)** and **4 900 on an NVIDIA card (CUDA, 114 times)**, exactly the same images |
 | Image | nearest voxel | also smooth: mix of the 8 nearest voxels (`--smooth`) |
 | Choosing the planes | write the points by hand, or turn around the center of the volume | turn around a chosen point with an exact angle, move straight through the volume, or go smoothly through key planes |
-| Angles and distances | in voxels | in real millimeters, even when the voxels are not cubes |
+| Angles and distances | in voxels | in real millimeters, even when the voxels are not cubes, with a tool to measure |
 | Seeing the result | open the video at the end | a window with the live cut, its place in 3D, and the three usual slices of a medical viewer |
 | Left and right | not known | read from the file, and written around each image |
 | Wrong planes | one wrong plane stopped the whole program; bases that are not parallel, or crossed sides, gave a wrong image | an error frame with the row and the reason, and the other planes are cut |
 | Choosing the version | only NumPy | `Ex0.py` and the viewer take the fastest one by themselves |
-| Tests | 113 | 317 |
+| Tests | 113 | 324 |
 
 **Speed.** Numba is the fastest on small volumes, the card on big ones:
 
@@ -50,7 +50,8 @@ python viewer.py MRHead_1.nrrd
 
 - **Plane**: click on the image to choose the pivot, then turn the plane with the sliders. The 3D view shows where it is. The mouse wheel zooms.
 - **Three views** (Ctrl+T): the slices from above, from the front and from the side, all at the pivot. Click or drag on one of them to move the pivot, the wheel goes to the next slice. The orange line shows where the chosen plane crosses each slice.
-- **Letters** around the images: the side of the patient, L (left), R (right), A (front), P (back), S (head), I (feet). As in medical viewers, the left of the patient is on the right of the axial and coronal images. There are no letters when the file does not give the directions.
+- **Measure** (Ctrl+D): two clicks on any image give the distance in mm. The bottom of the window shows the voxel under the mouse and its value.
+- **Letters** around the images: the side of the patient, L (left), R (right), A (front), P (back), S (head), I (feet). As in medical viewers, the left of the patient is on the right of the axial and coronal images, and the chosen plane starts turned in the same way. There are no letters when the file does not give the directions.
 - **Turn / Sweep**: turns around the pivot from one angle to another, or moves straight through the volume.
 - **Key planes**: add a few planes, and the program makes a smooth movement between them.
 - **Import CSV** opens a list of planes made for `Ex0.py`: the same frames as its video, with the error frames, and the place of each shape in 3D. **Save MP4** then writes exactly the video of `Ex0.py`. A CSV can also be dropped on the window.
@@ -110,7 +111,7 @@ python -m pytest                                                              # 
 
 In scope: reading a NRRD volume, checking the shapes, computing the cuts, making movements of the plane, showing them live, writing the MP4 video, measuring the speed.
 
-Out of scope: editing the volume, medical analysis, other file formats.
+Out of scope: editing the volume, medical analysis, other file formats (hospitals use DICOM). This is a course project, not a tool for a diagnosis. The three views follow the axes of the scan: when the head was tilted in the scanner, they are tilted too.
 
 ## CSV format
 
@@ -218,7 +219,7 @@ ex5/
 
 ## Testing
 
-`python -m pytest` runs the 317 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba and the 20 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 324 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba and the 27 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 

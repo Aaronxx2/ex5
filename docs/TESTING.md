@@ -98,7 +98,7 @@ Bugs found by the tests in the real code:
 | `test_numba.py` (9 tests, skipped without Numba) | 9 voxel types with negative values, biggest value of 32 bits, random and turning planes, nearest and smooth, 1 core, the same video with `--numba` | exactly the images of `slicing.py` | FR-17 |
 | `test_versions.py` (5 tests) | small and big jobs, a card that fails, a missing version that the user asked | NumPy for the small job, else the fastest; the next version after a failure; an error when it was asked | FR-18 |
 | `test_orientation.py` (6 tests) | the 48 ways to store a volume (order and direction of the axes), two spaces, a file without directions, 20 random planes on each slice | the left, the back and the head of the patient are always on the right side of the image; the line of a plane is on the plane and on the slice | FR-21 |
-| `test_viewer.py` (17 tests, without a screen) | click on the only bright voxel, turn, path, CSV, MP4; a CSV with 3 good shapes and a wrong one; 30 random shapes in 3D | this voxel becomes the pivot, the files contain the movement; the video is the one of `Ex0.py`, byte for byte; each pixel is at its place, within one voxel; the three views follow a click and the wheel | FR-15, FR-19, FR-20, FR-21 |
+| `test_viewer.py` (21 tests, without a screen) | click on the only bright voxel, turn, path, CSV, MP4; a CSV with 3 good shapes and a wrong one; 30 random shapes in 3D | this voxel becomes the pivot, the files contain the movement; the video is the one of `Ex0.py`, byte for byte; each pixel is at its place, within one voxel; the three views follow a click and the wheel; a line of 12 and 16 mm measures 20 mm; the big image and the slices have the same left | FR-15, FR-19 to FR-22 |
 
 ## Not tested automatically
 

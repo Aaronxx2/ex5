@@ -257,3 +257,89 @@ def test_three_views_can_be_closed_and_opened_again(window):
         QApplication.processEvents()
         assert window.area.width() == pytest.approx(big, abs=2)
         assert all(part.scene() is None for part in window.slices)
+
+
+def click(window, box, x, y):
+    # A real click of the mouse on a point of an image.
+    position = window.picture.mapFromScene(box.mapViewToScene(QPointF(x, y)))
+    QTest.mouseClick(window.picture.viewport(), Qt.LeftButton, pos=position)
+
+
+@pytest.mark.parametrize("vectors", [
+    [[0, 1, 0], [0, 0, -1], [-1.3, 0, 0]],  # like MRHead
+    [[1, 0, 0], [0, 1, 0], [0, 0, 2]],
+    [[0, 0, -1], [2, 0, 0], [0, 1, 0]],
+    [[-1, 0, 0], [0, 1, 0], [0, 0, 1]],  # the mirror of a normal volume
+])
+def test_left_and_right_are_the_same_on_the_big_image_and_on_the_slices(window, tmp_path, vectors):
+    volume = np.random.default_rng(0).integers(1, 200, (30, 34, 38), dtype=np.uint8)
+    nrrd.write(str(tmp_path / "v.nrrd"), volume, {"space": "left-posterior-superior", "space directions": np.array(vectors)},
+               index_order="F")
+    window.open_volume(tmp_path / "v.nrrd")
+    window.three_action.trigger()
+    for face, expected in [(0, ["R", "L", "A", "P"]), (1, ["R", "L", "S", "I"]), (2, ["A", "P", "S", "I"])]:
+        window.faces.setCurrentIndex(face)
+        assert window.faces.currentText() == window.slices[face].cut.name
+        assert [item.text() for item in window.sides.items] == expected
+        assert [item.text() for item in window.slices[face].sides.items] == expected
+        assert np.linalg.det(window.view.turn) == pytest.approx(1)
+        # The same place of the patient is at the same place of the two images.
+        part, pivot = window.slices[face], window.chosen_pivot()
+        middle = [line.value() for line in part.lines]
+        for right, down in [(0, 0), (7, -4), (-5, 9)]:
+            assert np.allclose(window.voxel(right, down), part.voxel(middle[0] + right, middle[1] + down))
+
+
+def test_measure_in_mm(window):
+    window.show()
+    window.three_action.trigger()
+    window.measure_action.trigger()
+    QApplication.processEvents()
+    pivot = window.chosen_pivot()
+    facing_x = window.slices[0].box  # z to the right (1.3 mm per voxel), y down
+    for box, start in [(window.area, (-8, -6)), (facing_x, (6, 5))]:
+        click(window, box, *start)
+        assert not window.measure.finished
+        click(window, box, start[0] + 12, start[1] + 16)
+        assert window.measure.finished
+        assert window.measure.length == pytest.approx(20, abs=0.4)  # 12, 16, 20; the mouse is on whole pixels
+        assert window.measure.text.toPlainText() == f"{window.measure.length:.1f} mm"
+    assert np.all(window.chosen_pivot() == pivot)  # these clicks do not move the pivot
+    window.yaw.box.setValue(10)
+    assert window.measure.length is None  # the image is not the same any more
+    window.measure_action.trigger()
+    click(window, facing_x, 26, 25)
+    assert window.chosen_pivot()[2] == pytest.approx(20, abs=0.5)
+
+
+def test_measure_on_a_csv_uses_the_size_of_the_voxels(window, tmp_path):
+    # A square facing x: its sides are along y (1 mm) and z (1.3 mm).
+    (tmp_path / "planes.csv").write_text(HEADER + "4,9,5,5,9,25,5,9,5,25,9,25,25\n3,0,0,5,20,0,5,0,9,5,,,\n")
+    window.import_csv(tmp_path / "planes.csv")
+    points = [window.voxel(x, y) for x, y in [(100, 100), (110, 100), (100, 110)]]
+    assert np.linalg.norm((points[1] - points[0]) * SPACING) == pytest.approx(13)
+    assert np.linalg.norm((points[2] - points[0]) * SPACING) == pytest.approx(10)
+    window.time.setValue(1)
+    assert window.voxel(100, 100) is None  # an error frame has no place in the volume
+
+
+def test_value_under_the_mouse(window, tmp_path):
+    window.show()
+    window.three_action.trigger()
+    window.set_pivot(SPOT)
+    QApplication.processEvents()
+    for part in window.slices:
+        window.mouse_moved(part.box.mapViewToScene(QPointF(*[line.value() for line in part.lines])))
+        assert window.under_mouse.text().split() == ["x", "12", "y", "25", "z", "20", "value", "250"]
+    window.mouse_moved(window.area.mapViewToScene(QPointF(0, 0)))
+    assert "value 250" in window.under_mouse.text()
+    # On a CSV: the bright voxel is on the third row of this square, in its fourth column.
+    (tmp_path / "planes.csv").write_text(HEADER + "4,12,22,17,12,32,17,12,22,27,12,32,27\n")
+    window.smooth.setChecked(False)
+    window.import_csv(tmp_path / "planes.csv")
+    QApplication.processEvents()
+    row, col = np.unravel_index(window.item.image.argmax(), window.item.image.shape)
+    window.mouse_moved(window.area.mapViewToScene(QPointF(col + 0.5, row + 0.5)))
+    assert "value 250" in window.under_mouse.text()
+    window.mouse_moved(QPointF(-50, -50))
+    assert window.under_mouse.text() == ""

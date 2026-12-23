@@ -78,8 +78,12 @@ def start_turn(view="z", yaw=0, pitch=0, roll=0):
     # Then yaw turns around the vertical of the image, pitch around its horizontal, and
     # roll turns the image itself.
     right, down = {"x": ("z", "y"), "y": ("z", "x"), "z": ("x", "y")}[view]
-    u, v = np.eye(3)[AXES[right]], np.eye(3)[AXES[down]]
-    base = np.stack([u, v, np.cross(u, v)], axis=1)
+    return turned(np.eye(3)[AXES[right]], np.eye(3)[AXES[down]], yaw, pitch, roll)
+
+
+def turned(right, down, yaw=0, pitch=0, roll=0):
+    # The same from any two perpendicular directions of the image.
+    base = np.stack([right, down, np.cross(right, down)], axis=1)
     return base @ rotation([0, 1, 0], yaw) @ rotation([1, 0, 0], pitch) @ rotation([0, 0, 1], roll)
 
 

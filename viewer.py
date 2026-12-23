@@ -27,7 +27,7 @@ from Ex0 import Row, check_rows, frame_size, gray_scale, load_volume, make_frame
 from make_planes import write_planes
 from orientation import along, letters, plane_line, read_directions, slice_image, three_slices
 from slicing import check_shape, four_points
-from trajectory import View, corners, full_size, path, read_spacing, start_turn, sweep, turn_around
+from trajectory import View, corners, full_size, path, read_spacing, sweep, turn_around, turned
 from versions import open_fastest
 
 ACCENT = "#ffb454"
@@ -184,17 +184,60 @@ class Sides:
             item.setPos(*place)
 
 
+class Measure:
+    # A distance on one of the images: a first click, a second click, and the length in mm.
+    def __init__(self):
+        self.line = pg.PlotDataItem(pen=pg.mkPen("#7dff9b", width=1), symbol="+", symbolSize=12,
+                                    symbolPen=pg.mkPen("#7dff9b", width=1.5), symbolBrush=None)
+        self.text = pg.TextItem(color="#7dff9b", anchor=(0, 1), fill=pg.mkBrush(0, 0, 0, 160))
+        self.line.setZValue(50)
+        self.text.setZValue(51)
+        self.box = None  # the image that has the line
+        self.length = None
+        self.finished = False
+
+    def clear(self):
+        if self.box is not None:
+            self.box.removeItem(self.line)
+            self.box.removeItem(self.text)
+        self.box, self.length, self.finished = None, None, False
+
+    def click(self, box, place, point):
+        # place: on the image. point: the same in the volume, in mm.
+        if self.box is not box or self.finished:
+            self.clear()
+            self.box, self.start = box, (place, point)
+            box.addItem(self.line, ignoreBounds=True)
+            box.addItem(self.text, ignoreBounds=True)
+            self.draw(place, point)
+        else:
+            self.draw(place, point)
+            self.finished = True
+
+    def move(self, box, place, point):
+        # The line follows the mouse until the second click.
+        if self.box is box and not self.finished:
+            self.draw(place, point)
+
+    def draw(self, place, point):
+        self.length = float(np.linalg.norm(point - self.start[1]))
+        self.line.setData(*zip(self.start[0], place))
+        self.text.setText(f"{self.length:.1f} mm")
+        self.text.setPos(*place)
+
+
 class SliceBox(pg.ViewBox):
     # The mouse on a slice: click or drag to choose the point, wheel to change the layer.
     pointed = Signal(float, float)
     scrolled = Signal(int)
+    measuring = False  # then the clicks are for the measure
 
     def mouseClickEvent(self, event):
-        if event.button() == Qt.LeftButton:
+        if event.button() == Qt.LeftButton and not self.measuring:
             self.point(event)
 
     def mouseDragEvent(self, event, axis=None):
-        if event.button() == Qt.LeftButton:
+        if event.button() == Qt.LeftButton and not self.measuring:
             self.point(event)
 
     def point(self, event):
@@ -255,19 +298,24 @@ class SliceView(pg.GraphicsLayout):
             self.plane.setAngle(float(np.degrees(np.arctan2(line[1][1], line[1][0]))))
             self.plane.setPos(line[0].tolist())
 
+    def voxel(self, right, down):
+        # The position in the volume of a point of the image (in mm).
+        voxel = self.pivot.copy()
+        for arrow, place in ((self.cut.right, right), (self.cut.down, down)):
+            voxel[arrow[0]] = along(arrow, place / self.spacing[arrow[0]], self.volume.shape)
+        return voxel
+
     def point(self, right, down):
-        self.move_to({arrow[0]: along(arrow, place / self.spacing[arrow[0]], self.volume.shape)
-                      for arrow, place in ((self.cut.right, right), (self.cut.down, down))})
+        self.move_to(self.voxel(right, down))
 
     def scroll(self, steps):
         axis, sign = self.cut.through
-        self.move_to({axis: self.pivot[axis] + sign * steps})
-
-    def move_to(self, values):
         pivot = self.pivot.copy()
-        for axis, value in values.items():
-            pivot[axis] = min(max(value, 0), self.volume.shape[axis] - 1)
-        self.moved.emit(pivot)
+        pivot[axis] += sign * steps
+        self.move_to(pivot)
+
+    def move_to(self, pivot):
+        self.moved.emit(np.clip(pivot, 0, np.array(self.volume.shape) - 1))
 
 
 class Scene3D(gl.GLViewWidget):
@@ -369,8 +417,11 @@ class Viewer(QMainWindow):
 
         self.make_actions()
         self.message = QLabel("Open a .nrrd file, or drop it here.")
+        self.under_mouse = QLabel()  # always the same width, so the rest of the bar does not move
+        self.under_mouse.setMinimumWidth(self.fontMetrics().horizontalAdvance("x 9999  y 9999  z 9999   value -99999.9   "))
         self.speed = QLabel()
         self.statusBar().addWidget(self.message, 1)
+        self.statusBar().addPermanentWidget(self.under_mouse)
         self.statusBar().addPermanentWidget(self.speed)
 
     # -- Building the window
@@ -395,6 +446,9 @@ class Viewer(QMainWindow):
         self.three_action = action("Three views", "Ctrl+T", self.show_three_views)
         self.three_action.setCheckable(True)
         self.three_action.setToolTip("Three views (Ctrl+T): from above, from the front and from the side, at the pivot")
+        self.measure_action = action("Measure", "Ctrl+D", self.set_measuring)
+        self.measure_action.setCheckable(True)
+        self.measure_action.setToolTip("Measure (Ctrl+D): two clicks on an image give the distance in mm")
 
     def make_image_panel(self):
         self.picture = pg.GraphicsLayoutWidget()
@@ -408,7 +462,9 @@ class Viewer(QMainWindow):
         self.area.addItem(self.cross)
         self.picture.scene().sigMouseClicked.connect(self.image_clicked)
         self.picture.setToolTip("Click: chooses the pivot. Wheel: zoom.\n" + Sides.HELP)
+        self.picture.scene().sigMouseMoved.connect(self.mouse_moved)
         self.sides = Sides(self.area)
+        self.measure = Measure()
 
         self.slices = [SliceView() for _ in range(3)]  # shown when the user asks for them
         for part in self.slices:
@@ -450,8 +506,7 @@ class Viewer(QMainWindow):
         how = QGroupBox("Direction")
         form = QFormLayout(how)
         self.faces = QComboBox()
-        for axis in "xyz":
-            self.faces.addItem(f"Facing {axis}", axis)
+        self.faces.addItems([cut.name for cut in three_slices(None)])  # the names change with the file
         self.faces.setCurrentIndex(2)
         self.yaw, self.pitch, self.roll = [Number(-180, 180, unit="°") for _ in range(3)]
         form.addRow("Start", self.faces)
@@ -556,9 +611,10 @@ class Viewer(QMainWindow):
             QApplication.restoreOverrideCursor()
         self.cutter, self.device, self.spacing, self.name = cutter, device, spacing, Path(nrrd_path).stem
         self.shape, self.scale = volume.shape, gray_scale(volume)
-        self.directions = directions
-        for part, cut in zip(self.slices, three_slices(directions)):
+        self.volume, self.directions, self.starts = volume, directions, three_slices(directions)
+        for i, (part, cut) in enumerate(zip(self.slices, self.starts)):
             part.set_volume(volume, spacing, directions, cut)
+            self.faces.setItemText(i, cut.name)
         self.set_views([])
         self.keys.clear()
         self.show_keys()
@@ -576,7 +632,7 @@ class Viewer(QMainWindow):
         self.smooth.blockSignals(False)
 
         self.body.setEnabled(True)
-        for action in (self.import_action, self.csv_action, self.mp4_action, self.three_action):
+        for action in (self.import_action, self.csv_action, self.mp4_action, self.three_action, self.measure_action):
             action.setEnabled(True)
         size = " x ".join(str(s) for s in volume.shape)
         voxel = " x ".join(f"{s:.3g}" for s in spacing)
@@ -631,7 +687,10 @@ class Viewer(QMainWindow):
 
     def chosen_view(self):
         # The plane described by the first tab.
-        turn = start_turn(self.faces.currentData(), self.yaw.value(), self.pitch.value(), self.roll.value())
+        # It starts like one of the three slices, so the left and the right are on the same side.
+        start = self.starts[self.faces.currentIndex()]
+        right, down = [np.eye(3)[axis] * sign for axis, sign in (start.right, start.down)]
+        turn = turned(right, down, self.yaw.value(), self.pitch.value(), self.roll.value())
         pivot = self.chosen_pivot()
         center = pivot + self.depth.value() * turn[:, 2] / self.spacing
         return View(center, turn, self.size_box.value())
@@ -650,6 +709,7 @@ class Viewer(QMainWindow):
     # -- The three slices at the pivot
 
     def show_three_views(self):
+        self.measure.clear()
         # The free plane is always at the bottom right; alone, it takes all the place.
         for part, (row, col) in zip(self.slices, ((0, 0), (0, 1), (1, 0))):
             if self.three_action.isChecked():
@@ -678,6 +738,7 @@ class Viewer(QMainWindow):
         self.plane_changed()
 
     def show_view(self, view):
+        self.measure.clear()  # it was for the old image
         self.view = view
         if isinstance(view, Row) != self.from_csv:
             self.from_csv = not self.from_csv
@@ -732,6 +793,7 @@ class Viewer(QMainWindow):
         self.speed.setText(f"{self.device}   frame: {(time.perf_counter() - start) * 1000:.1f} ms")
         self.item.setImage(frame, autoLevels=False, levels=(0, 255))
         self.item.setRect(QRectF(0, 0, frame.shape[1], frame.shape[0]))
+        self.csv_place = None
         if row.error:
             self.scene.set_plane_visible(False)
             self.show_directions(None, None, None)
@@ -739,11 +801,59 @@ class Viewer(QMainWindow):
         height, width = plane_size(row.points)  # the frame without its black border
         top, left = (frame.shape[0] - height) // 2, (frame.shape[1] - width) // 2
         corner, right, down, border = row_place(row.points, self.spacing, self.scene.middle)
+        self.csv_place = corner - (left + 0.5) * right - (top + 0.5) * down, right, down
         self.scene.show_plane(frame[top:top + height, left:left + width], corner, right, down, border)
         self.show_directions(np.array(row.points[0]), right, down)
 
+    # -- The mouse on the images
+
+    def voxel(self, right, down):
+        # The position in the volume of a point of the big image; None on an error frame.
+        if not self.from_csv:
+            return self.view.center + (right * self.view.turn[:, 0] + down * self.view.turn[:, 1]) / self.spacing
+        if self.csv_place is None:
+            return None
+        corner, step_right, step_down = self.csv_place
+        return self.scene.middle + (corner + right * step_right + down * step_down) / self.spacing
+
+    def place_under(self, scene_position):
+        # (image, place on the image, position in the volume), or None outside the images.
+        images = [(self.area, self.voxel)]
+        if self.three_action.isChecked():
+            images += [(part.box, part.voxel) for part in self.slices]
+        for box, voxel_at in images:
+            if box.sceneBoundingRect().contains(scene_position):
+                place = box.mapSceneToView(scene_position)
+                voxel = voxel_at(place.x(), place.y())
+                return None if voxel is None else (box, (place.x(), place.y()), voxel)
+        return None
+
+    def mouse_moved(self, scene_position):
+        found = self.place_under(scene_position) if self.view is not None else None
+        text = ""
+        if found:
+            box, place, voxel = found
+            self.measure.move(box, place, voxel * self.spacing)
+            nearest = np.floor(voxel + 0.5).astype(int)
+            if np.all(voxel >= 0) and np.all(voxel <= np.array(self.shape) - 1):
+                text = "x {}  y {}  z {}   value {:g}   ".format(*nearest, self.volume[tuple(nearest)])
+        self.under_mouse.setText(text)
+
+    def set_measuring(self):
+        for part in self.slices:
+            part.box.measuring = self.measure_action.isChecked()
+        self.measure.clear()
+
     def image_clicked(self, event):
-        if self.cutter is None or self.from_csv or event.button() != Qt.LeftButton:
+        if self.cutter is None or event.button() != Qt.LeftButton:
+            return
+        if self.measure_action.isChecked():
+            found = self.place_under(event.scenePos())
+            if found:
+                box, place, voxel = found
+                self.measure.click(box, place, voxel * self.spacing)
+            return
+        if self.from_csv:
             return
         if not self.area.sceneBoundingRect().contains(event.scenePos()):
             return  # on one of the three slices

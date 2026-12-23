@@ -164,7 +164,8 @@ A NRRD file can store the axes in any order and direction. In MRHead x goes to t
 - **Letters**: a direction of the image is changed from the axes of the volume to left / posterior / superior. A side is written when it counts for more than sin(22.5°), so a tilted plane can have two letters ("AR").
 - **Three slices**: for each side of the patient we take the nearest axis of the volume, then turn the image like in medical viewers. These slices follow the axes, so they are read directly in the array, without the algorithm of section 4.
 - **Line of the plane**: where the chosen plane crosses a slice, computed from the point and the normal of the plane, in mm.
-- The free plane "Facing x, y, z" is not turned like this, because `trajectory.py` and the saved CSV files use it. So its left and right can be exchanged compared to the three views: the letters say it.
+- **The chosen plane** starts like the slice of the same name, so the left is on the same side in the whole window. Before, it started from the axes of the file, and it was the mirror of the coronal and axial slices. The commands of `trajectory.py` (`--view x`, `y`, `z`) still use the axes of the file.
+- **Measure**: each point of an image is first changed to a position in the volume, in mm. The distance is computed there, so it is right on every image, also on the frames of a CSV, where a pixel is one voxel and not one mm.
 
 ## 11. Ideas we did not keep
 
