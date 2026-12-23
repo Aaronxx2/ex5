@@ -151,7 +151,7 @@ In the viewer (cut, 2D image and 3D view), smooth cut, images per second while t
 | 500³ (croissant) | one | 60 | 53 | 11 |
 | 500³ (croissant) | three | 51 | 44 | 11 |
 
-This is where Numba and the card change something for the user: on a big volume the image follows the mouse. The cut takes about 1 ms, the rest of the time is the display, so these numbers change with what else the computer is doing: the same code gave from 34 to 70 on the croissant. So for the viewer, a computer without an NVIDIA card is almost as good as one with a card.
+This is where Numba and the card change something for the user: on a big volume the image follows the mouse. The cut takes about 1 ms, the rest of the time is the display, so these numbers change with what else the computer is doing. Other programs were running during this table; the best runs on the croissant, with one view, gave about 70 with the card and with Numba. So for the viewer, a computer without an NVIDIA card is almost as good as one with a card.
 
 The first version of the three views was slow. On battery and without the card (Numba, screen of 60 Hz), images per second while the plane turns:
 
