@@ -4,11 +4,11 @@
 
 The program cuts a 3D volume (an MRI scan, for example) along a plane and saves the cut as an image. Given a list of planes, it saves one image per plane in a video.
 
-It also makes lists of planes that follow a movement, and has a viewer to choose them live.
+It also makes lists of planes that follow a movement, and has a viewer to choose them live, to open a list of planes and to measure distances.
 
 It does not edit the volume or do any medical analysis.
 
-The first version was written for Ex1. Ex5 improves it: FR-11 to FR-16 are new.
+The first version was written for Ex1. Ex5 improves it: FR-11 to FR-22 are new.
 
 References: the exercise text (Ex1, Intro2SE), the lectures of 21 and 25 October 2026.
 

@@ -61,7 +61,7 @@ It uses the NVIDIA card when there is one, else all the cores of the processor w
 
 ![The three views on MRHead, with the chosen plane as an orange line](docs/images/viewer_three.png)
 
-On a 500³ volume, the croissant of the course, it shows 74 images per second on the card, and 70 with Numba (10 with NumPy only):
+On a 500³ volume, the croissant of the course, it shows about 60 images per second on the card, and 53 with Numba (11 with NumPy only):
 
 ![The viewer on the croissant](docs/images/viewer_croissant.png)
 
@@ -212,7 +212,7 @@ ex5/
 ## Documents
 
 - [SRS.md](SRS.md): what the program must do
-- [docs/DESIGN.md](docs/DESIGN.md): the algorithm, the CUDA version, the movements, and the choices we made
+- [docs/DESIGN.md](docs/DESIGN.md): the algorithm, the Numba and CUDA versions, the movements, the sides of the patient, and the choices we made
 - [docs/DATASET.md](docs/DATASET.md): the volumes and the CSV files
 - [docs/TESTING.md](docs/TESTING.md): the tests and how to run them
 - [docs/EXPERIMENT.md](docs/EXPERIMENT.md): results, speed, videos
@@ -228,6 +228,8 @@ The tests use volumes where the right answer is known in advance:
 - **the slow version**: the fast NumPy version must give exactly the same images as the loop version that follows the pseudo-code (`test_fast_matches_slow.py`);
 - **the Numba and CUDA versions** must also give exactly the images of the NumPy version (`test_numba.py`, `test_gpu.py`);
 - **movements**: every plane goes through the pivot, with exactly the angle asked, and a ball cut at every angle keeps the same area (`test_trajectory.py`);
+- **left and right**: the 48 ways to store a volume, with voxels that hold their distance to the left of the patient (`test_orientation.py`);
+- **the viewer**, with real clicks: the distance in mm, the value under the mouse, and the same video as `Ex0.py` for a CSV (`test_viewer.py`);
 - **bad inputs and the demo itself**, with real NRRD, CSV and MP4 files (`test_bad_input.py`, `test_ex0.py`).
 
 All the test cases, and the bugs put in on purpose to check that the tests find them: [docs/TESTING.md](docs/TESTING.md).

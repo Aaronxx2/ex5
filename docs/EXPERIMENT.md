@@ -142,16 +142,18 @@ With the nearest voxel, tilted edges have steps like stairs (the skull, the dark
 
 The interpolation costs little on the card, and makes the NumPy version about 4 times slower.
 
-In the viewer (cut, 2D image and 3D view), smooth, images per second:
+In the viewer (cut, 2D image and 3D view), smooth cut, images per second while the plane turns, plugged in (median of 3 runs):
 
-| Volume | CUDA | Numba | NumPy |
-|---|---|---|---|
-| MRHead | 85 | 95 | not measured |
-| 500³ (croissant) | 74 | 70 | 10 |
+| Volume | Views | CUDA | Numba | NumPy |
+|---|---|---|---|---|
+| MRHead | one | 62 | 67 | 32 |
+| MRHead | three | 46 | 61 | 34 |
+| 500³ (croissant) | one | 60 | 53 | 11 |
+| 500³ (croissant) | three | 51 | 44 | 11 |
 
-This is where Numba and the card change something for the user: the image follows the mouse. The cut takes about 1 ms, the rest of the time is the display. So for the viewer, a computer without an NVIDIA card is now as good as one with a card.
+This is where Numba and the card change something for the user: on a big volume the image follows the mouse. The cut takes about 1 ms, the rest of the time is the display. So for the viewer, a computer without an NVIDIA card is almost as good as one with a card.
 
-The three views, on battery and without the card (Numba, screen of 60 Hz), images per second while the plane turns:
+The first version of the three views was slow. On battery and without the card (Numba, screen of 60 Hz), images per second while the plane turns:
 
 | Volume | One view | Three views, first version | Three views, now |
 |---|---|---|---|
@@ -162,26 +164,28 @@ The slices themselves were not the problem. Qt showed the whole window again for
 
 ### On a real 500³ volume: the croissant
 
-`benchmark.py` uses random bytes. This is the whole program on `croissant.nrrd` (DATASET.md), 100 planes per CSV made by `make_planes.py`, one run each, same computer. Cuts per second printed by `Ex0.py`:
+`benchmark.py` uses random bytes. This is the whole program on `croissant.nrrd` (DATASET.md), 100 planes per CSV made by `make_planes.py`, same computer, plugged in. Cuts per second printed by `Ex0.py` (median of 3 runs, one run for the smooth cut):
 
 | Planes | NumPy | Numba | CUDA | NumPy, smooth | Numba, smooth | CUDA, smooth |
 |---|---|---|---|---|---|---|
-| Turning | 42.5 | 488 | 1 048 | 9.4 | 501 | 1 200 |
-| Random | 151 | 1 817 | 1 969 | 62.3 | 1 648 | 1 860 |
+| Turning | 45.5 | 357 | 1 831 | 11.0 | 379 | 1 744 |
+| Random | 135 | 1 537 | 2 502 | 62.4 | 1 669 | 2 415 |
 
 - The videos of the three versions are identical, byte for byte, in the 4 cases.
-- Numba and CUDA are slower here than in `benchmark.py` (2 058 and 4 858 for the turning planes): here each cut is followed by the writing of a video image, there the cuts follow each other.
-- For the whole program, the turning planes take 4.4 s with NumPy, 2.7 s with Numba and 2.5 s with CUDA, and 12.8 s, 2.6 s and 2.4 s with the smooth cut. Reading the file and writing the video take most of the rest.
+- Numba and CUDA are slower here than in `benchmark.py` (2 015 and 4 858 for the turning planes): here each cut is followed by the writing of a video image, there the cuts follow each other.
+- For the whole program, the turning planes take 3.7 s with NumPy, 2.7 s with Numba and 2.6 s with CUDA, and 10.6 s, 3.1 s and 2.8 s with the smooth cut. Loading the packages, reading the file and writing the video take most of the rest.
 
-**Changing the image to gray took longer than the cut.** With the card, a cut of the croissant takes 0.27 ms, but `to_frame` took 3.1 ms. A voxel of 8 or 16 bits only has 256 or 65 536 possible values, so the gray of each value is now computed once and read in a table: 0.8 ms, with the same gray for every value. With the faster checks, the 100 turning planes take 2.85 s instead of 3.23 s (median of 5 runs, old and new in turns; the computer was slower that day than for the table below).
+**Changing the image to gray took longer than the cut.** With the card, a cut of the croissant takes 0.27 ms, but `to_frame` took 3.1 ms. A voxel of 8 or 16 bits only has 256 or 65 536 possible values, so the gray of each value is now computed once and read in a table: 0.8 ms, with the same gray for every value. With the faster checks, the 100 turning planes take 2.85 s instead of 3.23 s (median of 5 runs, old and new in turns; the computer was slower at that moment than for the tables around).
 
-The automatic choice, before these two changes, whole program (median of 3 runs for the first three columns, one run for the last):
+The automatic choice, whole program (median of 3 runs):
 
 | Job | NumPy | Numba | CUDA | Automatic |
 |---|---|---|---|---|
-| MRHead, `planes_100.csv` | 1.09 s | 1.55 s | 1.52 s | 1.11 s (NumPy) |
-| Croissant, random | 2.04 s | 2.26 s | 2.28 s | 2.03 s (NumPy) |
-| Croissant, turning | 3.77 s | 2.60 s | 2.54 s | 2.63 s (CUDA) |
+| MRHead, `planes_100.csv` | 1.03 s | 1.61 s | 1.74 s | 1.06 s (NumPy) |
+| Croissant, random | 2.27 s | 2.48 s | 2.45 s | 2.04 s (NumPy) |
+| Croissant, turning | 3.71 s | 2.73 s | 2.57 s | 2.44 s (CUDA) |
+
+It takes the fastest version in the 3 cases. The differences between the last column and the same version alone are only the changes from one run to the next.
 
 ![The viewer on the croissant](images/viewer_croissant.png)
 
@@ -189,4 +193,5 @@ The automatic choice, before these two changes, whole program (median of 3 runs 
 
 - The first version was correct but 30 times too slow. The same steps on whole arrays were enough, without changing the algorithm.
 - Keeping the slow version as a reference made the fast version safe to write: every difference shows in the tests.
+- Measure before making faster: twice, the slow part was not the cut but something around it (the checks of the shape, the change to gray), and in the viewer it was the display.
 - Random planes and the sphere test found two rounding bugs that hand-made examples did not show (DESIGN.md, section 5).
