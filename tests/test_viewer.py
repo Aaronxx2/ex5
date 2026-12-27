@@ -14,17 +14,19 @@ pytest.importorskip("PySide6")
 pytest.importorskip("pyqtgraph")
 pytest.importorskip("OpenGL")
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+import curve
 import Ex0
 import versions
 import viewer
 from Ex0 import read_planes
 from make_planes import random_planes
 from slicing import extract_slice, four_points
-from trajectory import View, corners, start_turn
+from trajectory import View, corners, rotation, start_turn
 
 SPACING = [1, 1, 1.3]
 SHAPE = (40, 36, 30)
@@ -343,3 +345,191 @@ def test_value_under_the_mouse(window, tmp_path):
     assert "value 250" in window.under_mouse.text()
     window.mouse_moved(QPointF(-50, -50))
     assert window.under_mouse.text() == ""
+
+
+# ---- The tools: turning the plane with the mouse, the curve and the region ----
+
+def drag(window, box, start, stop):
+    viewport = window.picture.viewport()
+    places = [window.picture.mapFromScene(box.mapViewToScene(QPointF(*(np.array(start) + t * (np.array(stop) - start)))))
+              for t in np.linspace(0, 1, 6)]
+    QTest.mousePress(viewport, Qt.LeftButton, pos=places[0])
+    for place in places[1:]:
+        # QTest.mouseMove does not say that the button is down.
+        QApplication.sendEvent(viewport, QMouseEvent(QEvent.MouseMove, QPointF(place), viewport.mapToGlobal(QPointF(place)),
+                                                     Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+    QTest.mouseRelease(viewport, Qt.LeftButton, pos=places[-1])
+    QApplication.processEvents()
+
+
+def open_three_views(window):
+    window.show()
+    window.three_action.trigger()
+    QApplication.processEvents()
+
+
+def test_dragging_the_orange_line_turns_the_plane(window):
+    open_three_views(window)
+    window.faces.setCurrentIndex(0)
+    part = window.slices[1]  # facing y: z to the right, x down
+    pivot, before = window.chosen_pivot(), window.view.turn
+    assert np.allclose(np.abs(part.line[1]), [1, 0])  # the plane facing x is a horizontal line there
+    middle = part.middle()
+    angle = np.radians(30)
+    drag(window, part.box, middle + [14, 0], middle + 14 * np.array([np.cos(angle), np.sin(angle)]))
+    assert np.allclose(window.view.turn, rotation(part.through, 30) @ before, atol=0.06)  # whole pixels of the screen
+    assert np.allclose(np.degrees(np.arctan2(*part.line[1][::-1])) % 180, 30, atol=3)
+    assert np.all(window.chosen_pivot() == pivot)
+    # Not on the line, or near the pivot: moves the pivot, as before.
+    turn = window.view.turn
+    drag(window, part.box, middle + [0, -10], middle + [4, -12])
+    assert np.all(window.view.turn == turn)
+    assert not np.allclose(window.chosen_pivot(), pivot, atol=1)
+
+
+def test_turning_starts_from_the_image_of_a_movement(window):
+    open_three_views(window)
+    window.make_movement()
+    window.play.setChecked(False)
+    window.time.setValue(20)
+    turn = window.view.turn
+    window.start_turning()
+    window.turn_plane(np.array([0, 1.0, 0]), 0)
+    assert np.allclose(window.view.turn, turn, atol=0.003)
+    assert window.slices[0].can_turn
+
+
+def test_the_plane_of_a_csv_does_not_turn(window, tmp_path):
+    open_three_views(window)
+    (tmp_path / "planes.csv").write_text(HEADER + "4,9,5,5,9,25,5,9,5,25,9,25,25\n")
+    window.import_csv(tmp_path / "planes.csv")
+    assert any(part.plane.isVisible() for part in window.slices)
+    assert not any(part.can_turn for part in window.slices)
+
+
+def test_curve_with_clicks(window, tmp_path):
+    open_three_views(window)
+    window.curve_action.trigger()
+    assert window.tabs.currentWidget() is window.curve_tab
+    part = window.slices[1]  # z to the right (1.3 mm), x down
+    for place in [(5, 8), (15, 14), (30, 12)]:
+        click(window, part.box, *place)
+    points = np.array(window.curve_points)
+    assert np.allclose(points * SPACING, [[8, 17.5, 5], [14, 17.5, 15], [12, 17.5, 30]], atol=0.6)
+    assert window.point_list.count() == 3
+    assert window.unrolled.shape[1] == pytest.approx(27, abs=2)  # the length in mm, 1 mm per pixel
+    assert window.strip.scene() is not None
+
+    window.curve_size.box.setValue(20)
+    window.follow_curve()
+    window.play.setChecked(False)
+    assert len(window.views) == window.unrolled.shape[1]
+    window.time.setValue(10)
+    assert window.view.size == 20 and window.strip.line.value() == 10
+    assert np.allclose(window.slices[0].pivot, window.view.center)  # the slices go with the plane
+    # A click on the unrolled image goes there.
+    window.go_on_curve(17.2)
+    assert window.time.value() == 17 and window.view is window.views[17]
+    # The CSV is the same as the one of curve.py, for Ex0.py.
+    window.save_csv(tmp_path / "curve.csv")
+    planes = read_planes(tmp_path / "curve.csv")
+    views = curve.follow(points, window.spacing, 1, 20)
+    assert np.allclose([p for _, p in planes], [corners(view, window.spacing) for view in views], atol=1e-5)
+
+    window.remove_point()
+    assert len(window.curve_points) == 2
+    window.clear_curve()
+    assert window.strip.scene() is None and not window.follow_button.isEnabled()
+    window.set_pivot(SPOT)
+    assert window.view.size == window.size_box.value()
+
+
+@pytest.fixture
+def ball_window(window, tmp_path):
+    # A bright ball of radius 9 voxels in a gray box.
+    pytest.importorskip("numba")
+    grid = np.stack(np.meshgrid(*[np.arange(n) for n in SHAPE], indexing="ij"), axis=-1)
+    ball = np.linalg.norm(grid - [20, 18, 15], axis=-1) <= 9
+    nrrd.write(str(tmp_path / "ball.nrrd"), np.where(ball, 200, 40).astype(np.uint8), {"spacings": SPACING}, index_order="F")
+    window.open_volume(tmp_path / "ball.nrrd")
+    window.ball = ball
+    return window
+
+
+def is_the_ball(window):
+    # The region never goes out of the ball. It can miss a few voxels at its tips (region.py, step 2).
+    mask = window.region.mask.astype(bool)
+    return not np.any(mask & ~window.ball) and mask.sum() > 0.95 * window.ball.sum()
+
+
+def test_region_with_a_click(ball_window, tmp_path):
+    window = ball_window
+    open_three_views(window)
+    window.region_action.trigger()
+    assert window.tabs.currentWidget() is window.region_tab
+    click(window, window.slices[0].box, 17, 16)
+    assert is_the_ball(window)
+    assert f"{window.region.count * 1.3 / 1000:.1f} cm³" in window.region_text.text()
+    # In red on the slices and on the plane, exactly where the ball is.
+    for image in (window.item.image, *[part.item.image for part in window.slices]):
+        assert image.ndim == 3
+        red = image[..., 0] > image[..., 1]
+        assert 0 < red.sum() < red.size
+        assert image[red][:, 1].min() > image[~red][:, 1].min()  # the ball is also the brightest part
+    # Everything else is hidden.
+    window.alone.setChecked(True)
+    assert window.item.image.ndim == 2 and set(np.unique(window.item.image)) >= {0}
+    assert np.count_nonzero(window.item.image) == red_count(window)
+    window.alone.setChecked(False)
+    # The video has the colors too.
+    window.save_mp4(tmp_path / "region.mp4")
+    frame = imageio.mimread(tmp_path / "region.mp4", memtest=False)[0].astype(int)
+    assert (frame[..., 0] - frame[..., 1]).max() > 40
+    window.clear_region()
+    assert window.item.image.ndim == 2 and window.region_text.text() == ""
+
+
+def red_count(window):
+    window.alone.setChecked(False)
+    image = window.item.image
+    count = np.count_nonzero(image[..., 0] > image[..., 1])
+    window.alone.setChecked(True)
+    return count
+
+
+def test_region_with_a_tolerance_chosen_by_hand(ball_window):
+    window = ball_window
+    window.choose_region(np.array([20.0, 18, 15]))
+    window.search_again(250)  # everything
+    window.find_region()
+    assert window.region.count == window.volume.size
+    window.search_again(None)
+    window.find_region()
+    assert is_the_ball(window)
+
+
+def test_only_one_tool_at_a_time_and_a_new_volume_clears_them(ball_window, tmp_path):
+    window = ball_window
+    for tool in window.tools:
+        tool.trigger()
+        assert [t.isChecked() for t in window.tools] == [t is tool for t in window.tools]
+        assert all(part.box.tool for part in window.slices)
+    window.choose_region(np.array([20.0, 18, 15]))
+    window.add_point(np.array([5.0, 5, 5]))
+    window.add_point(np.array([25.0, 25, 20]))
+    window.open_volume(tmp_path / "ball.nrrd")
+    assert window.region is None and window.curve_points == [] and window.strip.scene() is None
+    assert not any(tool.isChecked() for tool in window.tools)
+    assert not any(part.box.tool for part in window.slices)
+
+
+def test_points_of_a_curve_from_a_csv(window, tmp_path):
+    (tmp_path / "points.csv").write_text("x,y,z\n5,10,5\n20,18,12\n30,20,25\n")
+    window.import_csv(tmp_path / "points.csv")
+    assert np.allclose(window.curve_points, [[5, 10, 5], [20, 18, 12], [30, 20, 25]])
+    assert np.allclose(window.chosen_pivot(), [20, 18, 12])
+    assert window.follow_button.isEnabled() and not window.from_csv
+    (tmp_path / "bad.csv").write_text("x,y,z\n5,10,5\n")
+    with pytest.raises(ValueError, match="at least 2 points"):
+        window.import_csv(tmp_path / "bad.csv")
+    assert len(window.curve_points) == 3  # nothing changed

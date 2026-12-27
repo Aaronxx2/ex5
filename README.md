@@ -8,19 +8,39 @@ In matala 5 the volume can be explored live: click on a point, turn the plane ar
 
 ![The viewer on MRHead](docs/images/viewer.png)
 
+## Why cut in any direction?
+
+A scan is stored as a pile of flat images, but the shapes inside are tilted, curved, and have a volume. Each tool of the viewer answers one of these problems:
+
+| Problem | Answer |
+|---|---|
+| The shape is **tilted**: the usual slices cut it in a wrong way | take the plane with the mouse and turn it: the cut follows live |
+| The shape is **curved** (a vessel, the spinal cord, our croissant): no flat cut shows all of it | click a few points on it: the plane follows the curve, and the program makes one image of the shape made straight |
+| We want a **number**, not only an image: how long, how big? | the distance between two clicks, the length of the curve, and the volume in cm³ of a part chosen with one click |
+
+![The croissant cut flat, made straight, and cut across its curve](docs/images/unrolled.png)
+
+The same croissant three times: a flat cut with the curve in pink, the croissant made straight along this curve, and a cut across it, where the dough is a spiral. The video: [`demo/croissant_curve.mp4`](demo/croissant_curve.mp4).
+
+![The brain found with one click, without the rest of the head](docs/images/viewer_brain.png)
+
+One click in the brain of MRHead: the program finds its edges alone, hides the rest and gives its volume, about 1 390 cm³.
+
 ## What is new
 
 | | Matala 1 | Matala 5 |
 |---|---|---|
 | Speed, 500³ volume, worst case | 43 cuts per second (NumPy, 1 core) | about **2 000 on all the cores (Numba, 47 times faster)** and **4 900 on an NVIDIA card (CUDA, 114 times)**, exactly the same images |
 | Image | nearest voxel | also smooth: mix of the 8 nearest voxels (`--smooth`) |
-| Choosing the planes | write the points by hand, or turn around the center of the volume | turn around a chosen point with an exact angle, move straight through the volume, or go smoothly through key planes |
+| Choosing the planes | write the points by hand, or turn around the center of the volume | turn around a chosen point with an exact angle, move straight through the volume, go smoothly through key planes, or follow a curve |
 | Angles and distances | in voxels | in real millimeters, even when the voxels are not cubes, with a tool to measure |
+| Curved shapes | cut flat | followed by the plane, and made straight in one image |
+| Volume of a part | not known | in cm³, with one click |
 | Seeing the result | open the video at the end | a window with the live cut, its place in 3D, and the three usual slices of a medical viewer |
 | Left and right | not known | read from the file, and written around each image |
 | Wrong planes | one wrong plane stopped the whole program; bases that are not parallel, or crossed sides, gave a wrong image | an error frame with the row and the reason, and the other planes are cut |
 | Choosing the version | only NumPy | `Ex0.py` and the viewer take the fastest one by themselves |
-| Tests | 113 | 324 |
+| Tests | 113 | 370 |
 
 **Speed.** Numba is the fastest on small volumes, the card on big ones:
 
@@ -49,8 +69,10 @@ python viewer.py MRHead_1.nrrd
 ## The viewer
 
 - **Plane**: click on the image to choose the pivot, then turn the plane with the sliders. The 3D view shows where it is. The mouse wheel zooms.
-- **Three views** (Ctrl+T): the slices from above, from the front and from the side, all at the pivot. Click or drag on one of them to move the pivot, the wheel goes to the next slice. The orange line shows where the chosen plane crosses each slice.
+- **Three views** (Ctrl+T): the slices from above, from the front and from the side, all at the pivot. Click or drag on one of them to move the pivot, the wheel goes to the next slice. The orange line shows where the chosen plane crosses each slice: **drag it to turn the plane**.
 - **Measure** (Ctrl+D): two clicks on any image give the distance in mm. The bottom of the window shows the voxel under the mouse and its value.
+- **Curve** (Ctrl+K): each click adds a point on a shape. The image under the others shows the shape made straight, and its length. **Follow the curve** moves the plane along it, always straight across; a click on the straight image goes there. **Import CSV** also opens a file of points, like `demo/croissant_points.csv`.
+- **Region** (Ctrl+R): one click colors all the voxels of about the same value that touch each other, on the images and in 3D, and gives their volume in cm³. The program finds the tolerance alone; the sliders change it when the result is not good. It is made for thick parts, like the brain: click in the bright part (the white matter). On the thin layers of the croissant the result changes too much from one click to another.
 - **Letters** around the images: the side of the patient, L (left), R (right), A (front), P (back), S (head), I (feet). As in medical viewers, the left of the patient is on the right of the axial and coronal images, and the chosen plane starts turned in the same way. There are no letters when the file does not give the directions.
 - **Turn / Sweep**: turns around the pivot from one angle to another, or moves straight through the volume.
 - **Key planes**: add a few planes, and the program makes a smooth movement between them.
@@ -60,6 +82,12 @@ python viewer.py MRHead_1.nrrd
 It uses the NVIDIA card when there is one, else all the cores of the processor with Numba, else NumPy (`--cpu`: do not use the card). The bottom of the window shows which one.
 
 ![The three views on MRHead, with the chosen plane as an orange line](docs/images/viewer_three.png)
+
+The croissant followed along its curve, and the region of the brain:
+
+![A curve on the croissant: the plane across it, and the unrolled image](docs/images/viewer_curve.png)
+
+![The brain in red on the slices and in 3D, with its volume](docs/images/viewer_region.png)
 
 On a 500³ volume, the croissant of the course, it shows about 70 images per second on the card or with Numba when nothing else runs on the computer (11 with NumPy only):
 
@@ -77,7 +105,10 @@ Angles are in degrees, distances in mm, the pivot in voxels:
 python trajectory.py turn MRHead_1.nrrd turn.csv --pivot 120 100 65 --axis y --start 0 --stop 180 --step 2
 python trajectory.py sweep MRHead_1.nrrd sweep.csv --view x --start -60 --stop 60 --step 1
 python trajectory.py path MRHead_1.nrrd path.csv --keys demo/keys.csv --frames 40
+python curve.py croissant.nrrd demo/croissant_points.csv curve.csv --size 80 --step 1 --image unrolled.png --angle 90
 ```
+
+`curve.py` writes the planes that follow a curve, and the unrolled image. Its points are a CSV with the header `x,y,z`, in voxels.
 
 The key planes are a CSV of planes in the format below, one row per key plane. They must be squares in mm: the easiest is to copy rows from files made by `trajectory.py` or by the viewer, or to start from `demo/keys.csv` (the squares of `make_planes.py` are squares in voxels, so they are refused when the voxels are not cubes).
 
@@ -109,9 +140,9 @@ python -m pytest                                                              # 
 
 ## Scope
 
-In scope: reading a NRRD volume, checking the shapes, computing the cuts, making movements of the plane, showing them live, writing the MP4 video, measuring the speed.
+In scope: reading a NRRD volume, checking the shapes, computing the cuts, making movements of the plane, showing them live, following a curve, measuring a distance or the volume of a part, writing the MP4 video, measuring the speed.
 
-Out of scope: editing the volume, medical analysis, other file formats (hospitals use DICOM). This is a course project, not a tool for a diagnosis. The three views follow the axes of the scan: when the head was tilted in the scanner, they are tilted too.
+Out of scope: editing the volume, medical analysis, other file formats (hospitals use DICOM). This is a course project, not a tool for a diagnosis: the volume of a region is an estimate, and it must be looked at before it is used. The three views follow the axes of the scan: when the head was tilted in the scanner, they are tilted too.
 
 ## CSV format
 
@@ -134,8 +165,10 @@ The code has two layers: the programs, and the core with the algorithm. An arrow
 ```mermaid
 flowchart TD
     subgraph programs["Programs: what the user runs"]
-        viewer["<b>viewer.py</b><br/>the window"]
+        viewer["<b>viewer.py</b>, viewer_parts.py<br/>the window"]
         trajectory["<b>trajectory.py</b><br/>movements in mm"]
+        curve["<b>curve.py</b><br/>follows a curve, makes it straight"]
+        region["<b>region.py</b><br/>a part of the volume, from one click (optional)"]
         ex0["<b>Ex0.py</b><br/>CSV to video"]
         orientation["<b>orientation.py</b><br/>left, front, head; three slices"]
         make["<b>make_planes.py</b><br/>simple lists of planes"]
@@ -147,6 +180,10 @@ flowchart TD
         gpu["<b>slicing_gpu.py</b><br/>same cut with CUDA (optional)"]
     end
     viewer -->|"turns, sweeps, paths"| trajectory
+    viewer --> curve
+    viewer --> region
+    curve -->|"planes in mm"| trajectory
+    curve --> orientation
     viewer -->|"reads volume and CSV, writes video"| ex0
     viewer --> versions
     viewer --> orientation
@@ -192,15 +229,19 @@ flowchart LR
 | `trajectory.py` | `View`: a plane as a center, a direction and a size in mm. `turn_around`, `sweep`, `path`: lists of views. `corners`: a view as the 4 points of a CSV row |
 | `make_planes.py` | `rotating_planes`, `random_planes`: lists of planes. `write_planes`: the CSV |
 | `orientation.py` | `read_directions`: where the axes of the file go in the patient. `letters`: the side in a direction. `three_slices`, `slice_image`: axial, coronal, sagittal |
-| `viewer.py` | `Viewer`: the window. `SliceView`: one of the three views. `Scene3D`: the 3D view. `Number`: a slider with a number box. `view_place`, `row_place`: where a cut is in 3D |
+| `curve.py` | `spline`: a smooth curve through the points. `walk`: a point every mm on it. `follow`: the planes across it. `unroll`: the image of the curve made straight |
+| `region.py` | `grow`: the voxels of about the same value that touch each other. `find`: the same, and it chooses the tolerance. `shrink`, `widen`, `touching`: the steps, compiled by Numba |
+| `viewer.py` | `Viewer`: the window, and what each button does |
+| `viewer_parts.py` | `SliceView`: one of the three views. `Strip`: the unrolled image. `Scene3D`: the 3D view. `Measure`: the distance. `Number`: a slider with a number box. `view_place`, `row_place`: where a cut is in 3D |
 | `benchmark.py` | cuts per second with NumPy, Numba and CUDA |
 | `make_demo.py` | makes the pictures and the video of "What is new" (needs matplotlib) |
 
 ```
 ex5/
 ├── slicing.py  slicing_numba.py  slicing_gpu.py  versions.py    the core
-├── Ex0.py  viewer.py  trajectory.py  make_planes.py             the programs
-├── orientation.py                                               the sides of the patient
+├── Ex0.py  viewer.py  trajectory.py  curve.py  make_planes.py   the programs
+├── viewer_parts.py                                              the parts of the window
+├── orientation.py  region.py                                    sides of the patient, parts of the volume
 ├── benchmark.py  make_demo.py                                   speed, pictures
 ├── tests/            the tests, and slow_slicing.py: the first loop version, kept as a reference
 ├── docs/             design, data, tests, experiment
@@ -212,14 +253,14 @@ ex5/
 ## Documents
 
 - [SRS.md](SRS.md): what the program must do
-- [docs/DESIGN.md](docs/DESIGN.md): the algorithm, the Numba and CUDA versions, the movements, the sides of the patient, and the choices we made
+- [docs/DESIGN.md](docs/DESIGN.md): the algorithm, the Numba and CUDA versions, the movements, the curve, the regions, the sides of the patient, and the choices we made
 - [docs/DATASET.md](docs/DATASET.md): the volumes and the CSV files
 - [docs/TESTING.md](docs/TESTING.md): the tests and how to run them
 - [docs/EXPERIMENT.md](docs/EXPERIMENT.md): results, speed, videos
 
 ## Testing
 
-`python -m pytest` runs the 324 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba and the 27 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 370 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba, the 23 tests of the regions and the 35 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 
@@ -229,6 +270,8 @@ The tests use volumes where the right answer is known in advance:
 - **the Numba and CUDA versions** must also give exactly the images of the NumPy version (`test_numba.py`, `test_gpu.py`);
 - **movements**: every plane goes through the pivot, with exactly the angle asked, and a ball cut at every angle keeps the same area (`test_trajectory.py`);
 - **left and right**: the 48 ways to store a volume, with voxels that hold their distance to the left of the patient (`test_orientation.py`);
+- **a bent tube**: cut across its curve it is always the same disk, and made straight it is a band of the same width (`test_curve.py`);
+- **a ball in a shell in a skin**: the region must stop at the shell, and be the same as with a slow version (`test_region.py`);
 - **the viewer**, with real clicks: the distance in mm, the value under the mouse, and the same video as `Ex0.py` for a CSV (`test_viewer.py`);
 - **bad inputs and the demo itself**, with real NRRD, CSV and MP4 files (`test_bad_input.py`, `test_ex0.py`).
 

@@ -4,11 +4,11 @@
 
 The program cuts a 3D volume (an MRI scan, for example) along a plane and saves the cut as an image. Given a list of planes, it saves one image per plane in a video.
 
-It also makes lists of planes that follow a movement, and has a viewer to choose them live, to open a list of planes and to measure distances.
+It also makes lists of planes that follow a movement, and has a viewer to choose them live, to open a list of planes, and to measure distances and volumes.
 
 It does not edit the volume or do any medical analysis.
 
-The first version was written for Ex1. Ex5 improves it: FR-11 to FR-22 are new.
+The first version was written for Ex1. Ex5 improves it: FR-11 to FR-25 are new.
 
 References: the exercise text (Ex1, Intro2SE), the lectures of 21 and 25 October 2026.
 
@@ -76,6 +76,9 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | FR-20 | The viewer shall show the axial, coronal and sagittal slices at the pivot at the same time, and moving the pivot on one of them shall move the others and the chosen plane. | My choice, usual in medical viewers |
 | FR-21 | When the file gives the directions of its axes, the viewer shall write the sides of the patient (L, R, A, P, S, I) around each image, with the left of the patient on the right of the axial and coronal slices. When it does not, it shall write nothing. The chosen plane shall start with the same sides as the slice of the same name. | My choice, usual in medical viewers |
 | FR-22 | The viewer shall give the distance in mm between two clicks on an image, and the voxel and the value under the mouse. | My choice, usual in medical viewers |
+| FR-23 | From at least 2 points, the system shall make planes that follow a smooth curve through them, at equal distances in mm, each one perpendicular to the curve, without turning around it. It shall also make one image of the curve made straight. | My choice, used in medicine for vessels |
+| FR-24 | On the three slices, dragging the line of the chosen plane shall turn the plane around the pivot by the angle of the mouse. | My choice, usual in medical viewers |
+| FR-25 | From one click, the viewer shall find the voxels of about the same value that touch each other, without going through thin passages, show them in color and give their volume in cm³. The user can change the tolerance. | My choice |
 
 ### Errors
 
@@ -120,6 +123,9 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | FR-20 | `test_viewer.py::test_three_views_follow_the_pivot`, `test_click_on_a_slice_moves_everything`, `test_three_views_with_a_csv`, `test_three_views_can_be_closed_and_opened_again` |
 | FR-21 | `test_orientation.py` (all), `test_viewer.py::test_letters_follow_the_plane`, `test_left_and_right_are_the_same_on_the_big_image_and_on_the_slices` |
 | FR-22 | `test_viewer.py::test_measure_in_mm`, `test_measure_on_a_csv_uses_the_size_of_the_voxels`, `test_value_under_the_mouse` |
+| FR-23 | `test_curve.py` (all), `test_viewer.py::test_curve_with_clicks`, `test_points_of_a_curve_from_a_csv` |
+| FR-24 | `test_viewer.py::test_dragging_the_orange_line_turns_the_plane`, `test_turning_starts_from_the_image_of_a_movement`, `test_the_plane_of_a_csv_does_not_turn`, `test_curve.py::test_angles_of_a_turn` |
+| FR-25 | `test_region.py` (all), `test_viewer.py::test_region_with_a_click`, `test_region_with_a_tolerance_chosen_by_hand` |
 | ER-1 | `test_ex0.py::test_missing_file_gives_an_error` |
 | ER-2, ER-3 | `test_ex0.py::test_bad_planes_get_an_error_frame_and_the_others_are_cut`, `test_only_bad_planes_still_make_a_video`, `test_professor_example` |
 | ER-2 | `test_bad_input.py::test_bad_rows_give_the_row_number`, `test_nan_and_inf_are_rejected`, `test_empty_csv` |

@@ -87,6 +87,16 @@ def turned(right, down, yaw=0, pitch=0, roll=0):
     return base @ rotation([0, 1, 0], yaw) @ rotation([1, 0, 0], pitch) @ rotation([0, 0, 1], roll)
 
 
+def yaw_pitch_roll(right, down, turn):
+    # The opposite of turned(): the 3 angles, in degrees, that give this turn.
+    R = np.stack([right, down, np.cross(right, down)], axis=1).T @ turn
+    pitch = np.arcsin(np.clip(-R[1, 2], -1, 1))
+    if abs(R[1, 2]) > 1 - 1e-9:  # pitch of 90 degrees: yaw and roll do the same thing, use only yaw
+        return float(np.degrees(np.arctan2(-R[2, 0], R[0, 0]))), float(np.degrees(pitch)), 0.0
+    return (float(np.degrees(np.arctan2(R[0, 2], R[2, 2]))), float(np.degrees(pitch)),
+            float(np.degrees(np.arctan2(R[1, 0], R[1, 1]))))
+
+
 def full_size(shape, spacing):
     # Diagonal of the volume in mm: a square of this size around the center covers it at any angle.
     return float(length((np.array(shape) - 1) * spacing))

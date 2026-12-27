@@ -1,9 +1,10 @@
 # Makes the pictures and the video that show what matala 5 adds.
 # Needs MRHead_1.nrrd, requirements-gui.txt and matplotlib.
 #
-#   python make_demo.py MRHead_1.nrrd
+#   python make_demo.py MRHead_1.nrrd --croissant croissant.nrrd
 #
 # Writes speed.png, smooth.png and key_planes.png in docs/images, keys.csv and key_planes.mp4 in demo.
+# With the croissant: also unrolled.png and croissant_curve.mp4.
 
 import argparse
 from pathlib import Path
@@ -13,8 +14,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+from curve import follow, read_points, unroll
 from Ex0 import load_volume, save_video
 from make_planes import write_planes
+from orientation import along, read_directions, slice_image, three_slices
 from slicing import four_points
 from trajectory import View, corners, path, read_spacing, start_turn
 from versions import open_fastest
@@ -85,11 +88,46 @@ def key_planes():
             View(middle, start_turn("z"), 270)]           # back to the start
 
 
+def follow_croissant(nrrd_path, here):
+    # The croissant cut across its curve, and made straight.
+    volume, spacing, directions = load_volume(nrrd_path), read_spacing(nrrd_path), read_directions(nrrd_path)
+    points = read_points(here / "demo/croissant_points.csv")
+    cutter, _ = open_fastest(volume)
+    low, high = gray_limits(volume)
+    views = follow(points, spacing, 1, 80, directions)
+
+    def frame(view):
+        image = cutter.extract_slice(*four_points(corners(view, spacing)), smooth=True)
+        return to_gray(to_square(image, view, spacing, 400), low, high)
+
+    save_video(here / "demo/croissant_curve.mp4", (frame(view) for view in views), 25)
+
+    axial = three_slices(directions)[0]
+    flat = to_gray(slice_image(volume, points[3], axial), low, high)[130:430, 20:480]
+    straight = to_gray(unroll(volume, points, spacing, 80, 90, directions)[0], low, high)
+    figure, areas = plt.subplots(1, 3, figsize=(13, 3.6), dpi=120, width_ratios=[1.5, 2, 1])
+    line = np.array([view.center for view in views])
+    for area, image, title in zip(areas, (flat, straight, frame(views[45])),
+                                  ("One flat cut, and the curve", "The same croissant, made straight", "A cut across the curve")):
+        area.imshow(image, cmap="gray", vmin=0, vmax=255)
+        area.set_title(title, loc="left", color=INK, fontsize=11)
+        area.axis("off")
+    along_line = [along(arrow, line[:, arrow[0]], volume.shape) for arrow in (axial.right, axial.down)]
+    areas[0].plot(along_line[0] - 20, along_line[1] - 130, color="#ff7ad9", linewidth=2)
+    figure.tight_layout()
+    figure.savefig(here / "docs/images/unrolled.png", facecolor="white", bbox_inches="tight", pad_inches=0.08)
+    plt.close(figure)
+    print(f"Saved docs/images/unrolled.png and demo/croissant_curve.mp4 ({len(views)} images)")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Make the pictures and the video of matala 5 (made for MRHead).")
     parser.add_argument("nrrd_file", type=Path)
+    parser.add_argument("--croissant", type=Path, help="also make the pictures of the croissant")
     args = parser.parse_args(argv)
     here = Path(__file__).parent
+    if args.croissant:
+        follow_croissant(args.croissant, here)
 
     volume, spacing = load_volume(args.nrrd_file), read_spacing(args.nrrd_file)
     cutter, device = open_fastest(volume)

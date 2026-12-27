@@ -167,7 +167,28 @@ A NRRD file can store the axes in any order and direction. In MRHead x goes to t
 - **The chosen plane** starts like the slice of the same name, so the left is on the same side in the whole window. Before, it started from the axes of the file, and it was the mirror of the coronal and axial slices. The commands of `trajectory.py` (`--view x`, `y`, `z`) still use the axes of the file.
 - **Measure**: each point of an image is first changed to a position in the volume, in mm. The distance is computed there, so it is right on every image, also on the frames of a CSV, where a pixel is one voxel and not one mm.
 
-## 11. Ideas we did not keep
+## 11. Following a curve
+
+`curve.py` starts from a few points chosen by the user.
+
+- **The curve** is a natural cubic spline, computed in mm: it goes through all the points, without corners. Then we walk on it with equal steps, so the video has a constant speed.
+- **The planes** are perpendicular to the direction of the curve. This is not enough: a plane can still turn around this direction, and the image would spin. So each plane is the one before, turned as little as possible. The first one is the nearest of the three usual slices, so the head is up.
+- The result is a list of planes like the others, so `Ex0.py` cuts it with the professor's algorithm.
+- **The unrolled image**: on each plane we read only one line that goes through the curve, and put these lines side by side. The curve becomes the straight row in the middle. This is called "curved planar reformation" in medicine. The lengths along the curve are right. Far from it they are not: the outside of a bend is made shorter, and the inside longer.
+- **Turning the plane with the mouse** (section 10, orange line): the angle of the mouse around the pivot is an angle in mm on the slice, so the plane turns by the same angle around the axis that goes through this slice. The three sliders are computed again from the matrix (`yaw_pitch_roll`), always from the start of the drag, so the rounding does not add up.
+
+## 12. The regions
+
+`region.py` finds a part of the volume from one voxel. The simple idea (all the voxels of about the same value that touch each other) does not work on a head: with a tolerance of 30 it took 3 300 cm³ of brain, skin and muscles, because a few voxels are enough to go from one to the other.
+
+- **Thin passages are closed**: take off 3 layers of voxels, keep what still touches the chosen voxel, put the layers back. The edges come back, the passages do not.
+- **The tolerance is found alone.** When it gets bigger, the volume grows slowly, and jumps when the region goes through a wall: 1 344, 1 392, then 2 321 cm³. We keep the last one before the biggest jump. A jump from a very small region does not count: it is an island that joins its own part. If the region was already growing faster and faster before the jump, it had started to leak, so we go back a little more.
+- **The value** is not the one of the clicked voxel: the gray matter is about 70 and the white one about 90. We take the mean of what looks like it around the click.
+- **Limits**: it only looks at the values. The region can take up to 3 layers of voxels in a wall that has almost the same value. On the croissant it does not work well: the layers are only a few voxels thick and their values change slowly, so there is no clear jump. With another scan the result can be worse too, so the volume is an estimate and the user can move the sliders. A neural network would be better for one organ, but it is a black box, and it only knows the organs and the scans it was trained on.
+
+How often it works: EXPERIMENT.md.
+
+## 13. Ideas we did not keep
 
 | Idea | Why not |
 |---|---|

@@ -189,6 +189,21 @@ It takes the fastest version in the 3 cases. The differences between the last co
 
 ![The viewer on the croissant](images/viewer_croissant.png)
 
+## Does one click find the brain?
+
+On MRHead, we took 60 random voxels of the brain and started a region from each one. "Good" is between 1 200 and 1 450 cm³, and the images were checked by eye for a few of them. The good results are all between 1 309 and 1 405 cm³.
+
+| Version | Good | Too small | Goes out of the brain |
+|---|---|---|---|
+| Fixed tolerance (27), value of the clicked place (400 clicks) | 36% | not counted | not counted |
+| Tolerance found alone, value of what is around (60 clicks) | 87% (52) | 13% (8) | 0% |
+
+- The first version looked perfect with the first click we tried. It was wrong for more than half of the clicks: one good picture proves nothing.
+- The 8 bad clicks are the 8 with the lowest values around them (58 to 71): the gray matter, or the edge of the brain. All the clicks over 71 are good, so clicking in the bright part is enough.
+- On the croissant it is not reliable: 8 random clicks in the dough gave from 0 to 222 cm³.
+- This is one head only. We chose the rule by looking at this head, so another scan can give worse results.
+- One click takes about 0.6 s on the processor (8.5 million voxels, 14 tolerances tried).
+
 ## What we learned
 
 - The first version was correct but 30 times too slow. The same steps on whole arrays were enough, without changing the algorithm.
