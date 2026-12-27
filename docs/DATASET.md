@@ -29,6 +29,18 @@ The exercise asks for unsigned integers. MRHead is signed, but all its values ar
 
 A real volume of the size of the speed requirement. Like MRHead, it is not in the repository.
 
+### Chest scan (for the aorta)
+
+| | |
+|---|---|
+| File | `CTA-cardio.nrrd`, 64 MB, from the 3D Slicer sample data |
+| Download | [file of the 3D Slicer project](https://github.com/Slicer/SlicerTestingData/releases/download/SHA256/3b0d4eb1a7d8ebb0c5a89cc0504640f76a030b4e869e33ff34c564c3d3b88ad2), rename it `CTA-cardio.nrrd` and put it in the project folder |
+| Size | 512 × 512 × 321 voxels |
+| Type | `short`: signed 16-bit integers, values −1024 (air) to 3532 |
+| Voxel size | 0.93 × 0.93 × 1.25 mm |
+
+A CT scan with a product in the blood, so the vessels are bright. It is only used to try the curve on a real vessel (EXPERIMENT.md). To see the vessels well in the viewer: black level −150, white level 550.
+
 ### Test volumes
 
 The tests build their own small volumes, in memory or as real NRRD files in a temporary folder. We know exactly what is inside, so we know the right answer.
@@ -49,6 +61,8 @@ The tests build their own small volumes, in memory or as real NRRD files in a te
 | `planes_100.csv` | 100 squares turning around the center of MRHead (`make_planes.py --mode rotate`) |
 | `random_100.csv` | 100 random triangles and trapezoids in all directions, most with points outside the volume (`make_planes.py --mode random --seed 0`) |
 | `demo/keys.csv` | the 6 key planes of `demo/key_planes.mp4`, squares in mm for MRHead |
+| `demo/croissant_points.csv` | 7 points along the croissant, for `curve.py` and the viewer |
+| `demo/aorta_points.csv` | 12 points along the center of the aorta of `CTA-cardio.nrrd`, for the same tools |
 | `professor_example.csv` | the example from the exercise |
 
 `make_planes.py` reads only the header of a NRRD file, so it makes planes for any volume size.

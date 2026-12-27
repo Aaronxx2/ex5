@@ -22,6 +22,12 @@ A scan is stored as a pile of flat images, but the shapes inside are tilted, cur
 
 The same croissant three times: a flat cut with the curve in pink, the croissant made straight along this curve, and a cut across it, where the dough is a spiral. The video: [`demo/croissant_curve.mp4`](demo/croissant_curve.mp4).
 
+**Why it matters: a real vessel.** This is the aorta, the biggest artery of the body, on a chest scan. On the usual slice its arch is cut lengthwise, and looks about 66 mm wide. The plane that follows the curve is straight across the vessel: it is 24 mm.
+
+![The aorta: 66 mm on the usual slice, 24 mm straight across, and made straight along its curve](docs/images/aorta.png)
+
+The width of the aorta decides if it must be operated, in general from 55 mm ([Cleveland Clinic](https://consultqd.clevelandclinic.org/reassessing-surgical-thresholds-in-ascending-aortic-dilation)). A bent aorta measured on the usual slice can look too wide, so it is measured straight across its center line ([*Pearls and Pitfalls in Cardiovascular Imaging*, case 65](https://cambridge.org/core/product/identifier/CBO9781139152228A079/type/BOOK_PART)).
+
 ![The brain found with one click, without the rest of the head](docs/images/viewer_brain.png)
 
 One click in the brain of MRHead: the program finds its edges alone, hides the rest and gives its volume, about 1 360 cm³. Is this volume right? We can't open the head, so `check_region.py` tries the same tool on balls of known volume, with many different grays. The error is under 1%:
@@ -74,7 +80,7 @@ python viewer.py MRHead_1.nrrd
 - **Plane**: click on the image to choose the pivot, then turn the plane with the sliders. The 3D view shows where it is. The mouse wheel zooms.
 - **Three views** (Ctrl+T): the slices from above, from the front and from the side, all at the pivot. Click or drag on one of them to move the pivot, the wheel goes to the next slice. The orange line shows where the chosen plane crosses each slice: **drag it to turn the plane**.
 - **Measure** (Ctrl+D): two clicks on any image give the distance in mm. The bottom of the window shows the voxel under the mouse and its value.
-- **Curve** (Ctrl+K, or its tab): each click adds a point on a shape, in any order (each point goes where it makes the shortest detour). The image under the others shows the shape made straight, and its length. **Follow the curve** moves the plane along it, always straight across; a click on the straight image goes there. **Import CSV** also opens a file of points, like `demo/croissant_points.csv`.
+- **Curve** (Ctrl+K, or its tab): each click adds a point on a shape, in any order (each point goes where it makes the shortest detour). The image under the others shows the shape made straight, and its length. **Follow the curve** moves the plane along it, always straight across; a click on the straight image goes there. **Import CSV** also opens a file of points, like `demo/croissant_points.csv` or `demo/aorta_points.csv`.
 - **Region** (Ctrl+R, or its tab): one click takes a whole object with all its grays, up to the dark wall around it. It is in red on the images and in 3D, with its volume in cm³. Click in the brain, in the dark ventricles inside it, or in the dough of the croissant. The two numbers are found alone; the sliders change them when the result is wrong.
 - **Letters** around the images: the side of the patient, L (left), R (right), A (front), P (back), S (head), I (feet). As in medical viewers, the left of the patient is on the right of the axial and coronal images, and the chosen plane starts turned in the same way. There are no letters when the file does not give the directions.
 - **Turn / Sweep**: turns around the pivot from one angle to another, or moves straight through the volume.
@@ -252,7 +258,7 @@ ex5/
 ├── benchmark.py  check_region.py  make_demo.py                  speed, errors of the volumes, pictures
 ├── tests/            the tests, and slow_slicing.py: the first loop version, kept as a reference
 ├── docs/             design, data, tests, experiment
-├── demo/             the videos
+├── demo/             the videos, the points of the curves
 ├── *.csv             lists of planes
 └── requirements*.txt the packages: base, -gui, -numba, -gpu
 ```

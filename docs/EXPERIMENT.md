@@ -189,6 +189,23 @@ It takes the fastest version in the 3 cases. The differences between the last co
 
 ![The viewer on the croissant](images/viewer_croissant.png)
 
+## Following a real vessel: the aorta
+
+`CTA-cardio.nrrd` (DATASET.md) with the 12 points of `demo/aorta_points.csv`, opened in the viewer with **Import CSV**. The widths are measured with **Measure**, from one side of the vessel to the other, at the layer z = 250:
+
+| Image | Width of the aorta |
+|---|---|
+| Axial slice (the usual one) | 66 mm |
+| Plane that follows the curve, at 57 mm from its start | 24 mm |
+
+![The aorta: 66 mm on the usual slice, 24 mm straight across, and made straight along its curve](images/aorta.png)
+
+- The arch of the aorta is almost horizontal, so a horizontal slice cuts it lengthwise. A doctor knows this shape and would not be wrong here, but the same error is smaller and harder to see on a vessel that is only a little bent.
+- The 345 mm of aorta are in one image. The bright vessel stays in the middle from one end to the other: the points are well placed.
+- The width depends on where we click: 1 or 2 mm between two tries. It is not compared with the measure of a doctor.
+- The points were not clicked by hand: a small script, not in the repository, looked for the center of the vessel slice by slice. The curve and the images are made by the program.
+- The region tool does not work on this vessel: one click takes the whole body. There is only one limit for the whole scan, and here it is between the air and the body.
+
 ## Is the volume of a region right?
 
 For a brain we do not know the answer, so we use balls of radius 30 mm: 4/3 × π × 30³ = 113.1 cm³. `python check_region.py --clicks 100` puts different grays inside, clicks on random voxels of the ball, also on its edge, and compares:
