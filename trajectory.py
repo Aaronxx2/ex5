@@ -18,10 +18,9 @@ import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-import nrrd
 import numpy as np
 
-from Ex0 import check_planes, read_planes
+from Ex0 import check_planes, read_header, read_planes
 from make_planes import write_planes
 from slicing import EPS, four_points, length
 
@@ -39,7 +38,7 @@ class View:
 
 def read_spacing(nrrd_path):
     # Size of a voxel in mm along x, y and z (1, 1, 1 if the file does not say it).
-    header = nrrd.read_header(str(nrrd_path))
+    header = read_header(nrrd_path)
     if header.get("space directions") is not None:
         spacing = length(np.array(header["space directions"], dtype=float))
     else:
@@ -191,7 +190,7 @@ def main(argv=None):
     parser.add_argument("--frames", type=int, default=40, help="path: images between two keys (default 40)")
     args = parser.parse_args(argv)
 
-    shape = np.array([int(s) for s in nrrd.read_header(str(args.nrrd_file))["sizes"]])
+    shape = np.array([int(s) for s in read_header(args.nrrd_file)["sizes"]])
     spacing = read_spacing(args.nrrd_file)
     print(f"Volume shape: {tuple(int(s) for s in shape)}, voxel size: {tuple(round(float(s), 4) for s in spacing)} mm")
 

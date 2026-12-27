@@ -82,6 +82,8 @@ Bugs found by the tests in the real code:
 | `test_bad_input.py::test_rows_keep_their_order` | 3 rows | rows 2, 3, 4 in this order | FR-8 |
 | `test_ex0.py::test_nrrd_types_are_read_with_x_first` | real NRRD files of 8, 16, 32 bits | right shape, type and value | FR-1 |
 | `test_ex0.py::test_missing_file_gives_an_error` | NRRD file missing | error | ER-1 |
+| `test_ex0.py::test_a_file_that_is_not_a_volume_gives_a_clear_error` | empty file, text, volume cut in the middle | error "not a volume that can be read", no video | ER-1 |
+| `test_ex0.py::test_every_program_says_it_in_one_line` | a text file given to the 4 programs of the command line | one line that starts with `Error:`, exit code 1 | ER-1 |
 | `test_ex0.py::test_one_frame_per_row` | CSV of 3 rows | MP4 with 3 frames | FR-8 |
 | `test_ex0.py::test_bad_planes_get_an_error_frame_and_the_others_are_cut` | 5 rows, row 3 not isosceles, row 5 with text | 5 frames in order, 2 with an error text, 2 warnings with the row number | ER-2, ER-3 |
 | `test_ex0.py::test_only_bad_planes_still_make_a_video` | 2 bad rows | 2 error frames | ER-2, ER-3 |
@@ -100,7 +102,7 @@ Bugs found by the tests in the real code:
 | `test_orientation.py` (6 tests) | the 48 ways to store a volume (order and direction of the axes), two spaces, a file without directions, 20 random planes on each slice | the left, the back and the head of the patient are always on the right side of the image; the line of a plane is on the plane and on the slice | FR-21 |
 | `test_curve.py` (9 tests) | points on a circle, on a line and on a twisted curve; a bent tube of radius 4 mm, with voxels that are not cubes | equal steps, the right length, planes across the curve that never spin; the tube is always the same disk, and a band of 8 mm when it is unrolled | FR-23, FR-24 |
 | `test_region.py` (10 tests) | 9 balls of radius 30 mm with different grays, noise or a skin around, 5 clicks in each; clicks on the last voxels of the edge; a dark ball; small balls; a ball cut by the edge of the volume; random spots with 4 types of voxels | the volume of the formula within 1%, and the right voxels; exactly the region of a slow NumPy version | FR-25 |
-| `test_viewer.py` (31 tests, without a screen) | click on the only bright voxel, turn, path, CSV, MP4; a CSV with 3 good shapes and a wrong one; 30 random shapes in 3D | this voxel becomes the pivot, the files contain the movement; the video is the one of `Ex0.py`, byte for byte; each pixel is at its place, within one voxel; the three views follow a click and the wheel; a line of 12 and 16 mm measures 20 mm; the big image and the slices have the same left; dragging the orange line by 30° turns the plane by 30°; a curve and a region made with real clicks | FR-15, FR-19 to FR-25 |
+| `test_viewer.py` (32 tests, without a screen) | click on the only bright voxel, turn, path, CSV, MP4; a CSV with 3 good shapes and a wrong one; 30 random shapes in 3D | this voxel becomes the pivot, the files contain the movement; the video is the one of `Ex0.py`, byte for byte; each pixel is at its place, within one voxel; the three views follow a click and the wheel; a line of 12 and 16 mm measures 20 mm; the big image and the slices have the same left; dragging the orange line by 30° turns the plane by 30°; a curve and a region made with real clicks; every tab fits on a screen of 1280 × 720 | FR-15, FR-19 to FR-25, NFR-5 |
 
 ## Not tested automatically
 

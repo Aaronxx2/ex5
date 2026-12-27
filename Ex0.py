@@ -24,9 +24,23 @@ ERROR_SIZE = (240, 320)
 Row = namedtuple("Row", "number points error")
 
 
+def read_nrrd(read, nrrd_path, **options):
+    # read: nrrd.read or nrrd.read_header. A file that is not a volume gives a short message.
+    try:
+        return read(str(nrrd_path), **options)
+    except OSError:
+        raise  # missing file: the message is already clear
+    except Exception as error:
+        raise ValueError(f"{nrrd_path} is not a volume that can be read ({str(error) or type(error).__name__}).")
+
+
+def read_header(nrrd_path):
+    return read_nrrd(nrrd.read_header, nrrd_path)
+
+
 def load_volume(nrrd_path):
     # Keep the NRRD axis order so points are used as voxel indices (x, y, z).
-    volume, header = nrrd.read(str(nrrd_path), index_order="F")
+    volume, header = read_nrrd(nrrd.read, nrrd_path, index_order="F")
     if volume.ndim != 3:
         raise ValueError(f"{nrrd_path}: expected a 3D volume, got {volume.ndim} dimensions.")
     return volume

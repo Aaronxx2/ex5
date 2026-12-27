@@ -42,7 +42,7 @@ One click in the brain of MRHead: the program finds its edges alone, hides the r
 | Left and right | not known | read from the file, and written around each image |
 | Wrong planes | one wrong plane stopped the whole program; bases that are not parallel, or crossed sides, gave a wrong image | an error frame with the row and the reason, and the other planes are cut |
 | Choosing the version | only NumPy | `Ex0.py` and the viewer take the fastest one by themselves |
-| Tests | 113 | 393 |
+| Tests | 113 | 401 |
 
 **Speed.** Numba is the fastest on small volumes, the card on big ones:
 
@@ -192,7 +192,9 @@ flowchart TD
     viewer --> versions
     viewer --> orientation
     viewer -->|"checks"| slicing
-    trajectory -->|"reads CSV"| ex0
+    trajectory -->|"reads the header and the CSV"| ex0
+    orientation -->|"reads the header"| ex0
+    make -->|"reads the header"| ex0
     trajectory -->|"writes CSV"| make
     viewer -->|"writes CSV"| make
     ex0 --> versions
@@ -229,7 +231,7 @@ flowchart LR
 | `versions.py` | `open_fastest`: the card, else Numba, else NumPy. `open_version`: the one the user asked. `numpy_is_enough`: is the job small? |
 | `slicing_numba.py` | `fill_image`: the loop over the pixels, compiled by Numba. `NumbaVolume`: a volume ready for it |
 | `slicing_gpu.py` | `KERNEL`: the cut in CUDA C, one thread per row to find the rows, then one thread per pixel. `GpuVolume`: a volume copied to the card, with the same `extract_slice` |
-| `Ex0.py` | `load_volume`, `read_rows`: the files. `check_rows`: the errors of each row. `make_frame`: an image of the video, or its error. `save_video`: the MP4. `main`: all the steps in order |
+| `Ex0.py` | `load_volume`, `read_header`, `read_rows`: the files. `check_rows`: the errors of each row. `make_frame`: an image of the video, or its error. `save_video`: the MP4. `main`: all the steps in order |
 | `trajectory.py` | `View`: a plane as a center, a direction and a size in mm. `turn_around`, `sweep`, `path`: lists of views. `corners`: a view as the 4 points of a CSV row |
 | `make_planes.py` | `rotating_planes`, `random_planes`: lists of planes. `write_planes`: the CSV |
 | `orientation.py` | `read_directions`: where the axes of the file go in the patient. `letters`: the side in a direction. `three_slices`, `slice_image`: axial, coronal, sagittal |
@@ -265,7 +267,7 @@ ex5/
 
 ## Testing
 
-`python -m pytest` runs the 393 tests in about 30 seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba, the 39 tests of the regions and the 37 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 401 tests in less than a minute (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba, the 39 tests of the regions and the 38 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 

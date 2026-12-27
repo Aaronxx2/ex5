@@ -1,6 +1,8 @@
 # The demo program: python Ex0.py file.nrrd file.csv file.mp4
 # These tests write real NRRD, CSV and MP4 files in a temporary folder.
 
+import subprocess
+import sys
 from pathlib import Path
 
 import imageio.v2 as imageio
@@ -43,6 +45,33 @@ def test_nrrd_types_are_read_with_x_first(tmp_path, dtype):
 def test_missing_file_gives_an_error(tmp_path):
     with pytest.raises(OSError):
         Ex0.main([str(tmp_path / "missing.nrrd"), str(tmp_path / "planes.csv"), str(tmp_path / "out.mp4")])
+
+
+@pytest.mark.parametrize("content", ["empty", "text", "cut in the middle"])
+def test_a_file_that_is_not_a_volume_gives_a_clear_error(tmp_path, content):
+    volume, nrrd_path, csv_path = write_files(tmp_path, ["3,8,2,8,2,13,8,14,13,8,,,"])
+    whole = nrrd_path.read_bytes()
+    nrrd_path.write_bytes({"empty": b"", "text": b"hello\n", "cut in the middle": whole[:len(whole) - 20]}[content])
+    with pytest.raises(ValueError, match="volume.nrrd is not a volume that can be read"):
+        Ex0.main([str(nrrd_path), str(csv_path), str(tmp_path / "out.mp4")])
+    assert not (tmp_path / "out.mp4").exists()
+
+
+@pytest.mark.parametrize("command", [
+    "Ex0.py bad.nrrd planes.csv out.mp4",
+    "trajectory.py turn bad.nrrd out.csv --pivot 1 1 1 --axis y --start 0 --stop 10 --step 5",
+    "curve.py bad.nrrd points.csv out.csv",
+    "make_planes.py bad.nrrd out.csv",
+])
+def test_every_program_says_it_in_one_line(tmp_path, command):
+    (tmp_path / "bad.nrrd").write_text("hello\n")
+    (tmp_path / "planes.csv").write_text(HEADER + "3,8,2,8,2,13,8,14,13,8,,,\n")
+    (tmp_path / "points.csv").write_text("x,y,z\n1,1,1\n5,5,5\n")
+    program, *words = command.split()
+    done = subprocess.run([sys.executable, str(Path(Ex0.__file__).with_name(program)), *words],
+                          cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode == 1
+    assert done.stderr.startswith("Error: bad.nrrd is not a volume") and len(done.stderr.splitlines()) == 1
 
 
 def test_one_frame_per_row(tmp_path):

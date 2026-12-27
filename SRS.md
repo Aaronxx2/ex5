@@ -21,9 +21,9 @@ References: the exercise text (Ex1, Intro2SE), the lectures of 21 and 25 October
 
 ## 2. Overall description
 
-**Users**: a student or the professor, who runs the program from the command line and watches the video in a player like VLC.
+**Users**: a student or the professor, who explores a volume in the viewer, or runs the program from the command line and watches the video in a player like VLC.
 
-**Environment**: Python 3.10 or newer on Windows, Linux or macOS, with the packages of `requirements.txt`.
+**Environment**: Python 3.10 or newer on Windows, Linux or macOS, with the packages of `requirements.txt`, and of `requirements-gui.txt` for the viewer.
 
 **Inputs**
 
@@ -84,7 +84,7 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 
 | ID | Requirement |
 |---|---|
-| ER-1 | A missing or unreadable file shall stop the program with a clear message. |
+| ER-1 | A missing file, or a file that is not a volume, shall stop the program with a clear message of one line. |
 | ER-2 | A wrong CSV row (wrong number of points, empty cell, text, nan, inf) shall give an error frame with the row number and the reason, and a warning. The other rows shall be cut. |
 | ER-3 | A shape that breaks FR-2 or FR-3 (coincident points, unequal sides, bases not parallel, crossed sides, flat or bent shape), or with a side or a base over 4096 voxels, shall give the same error frame and warning. |
 | ER-4 | After an error that stops the program (ER-1, no header, no plane, error while writing), no video shall be written, and an existing file with the same name shall not change. |
@@ -97,7 +97,8 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | NFR-1 | The system shall compute at least 30 cuts per second (required), 100 if possible, on a 500×500×500 volume of bytes. Only the cuts are measured, not the file reading or the video writing. |
 | NFR-2 | The speed report shall give the computer, the number of cuts and the kind of planes. |
 | NFR-3 | The code shall keep the checks, the cut, the CSV reading and the video writing in separate functions. |
-| NFR-4 | Installation shall need only `pip install -r requirements.txt`. |
+| NFR-4 | Installation shall need only `pip`: `requirements.txt` to make videos, `requirements-gui.txt` for the viewer. |
+| NFR-5 | The window of the viewer shall fit on a screen of 1280 × 720. |
 
 ## 4. Traceability
 
@@ -126,9 +127,10 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | FR-23 | `test_curve.py` (all), `test_viewer.py::test_curve_with_clicks`, `test_points_of_a_curve_from_a_csv` |
 | FR-24 | `test_viewer.py::test_dragging_the_orange_line_turns_the_plane`, `test_turning_starts_from_the_image_of_a_movement`, `test_the_plane_of_a_csv_does_not_turn`, `test_curve.py::test_angles_of_a_turn` |
 | FR-25 | `test_region.py` (all), `test_viewer.py::test_region_with_a_click`, `test_region_with_numbers_chosen_by_hand` |
-| ER-1 | `test_ex0.py::test_missing_file_gives_an_error` |
+| ER-1 | `test_ex0.py::test_missing_file_gives_an_error`, `test_a_file_that_is_not_a_volume_gives_a_clear_error`, `test_every_program_says_it_in_one_line` |
 | ER-2, ER-3 | `test_ex0.py::test_bad_planes_get_an_error_frame_and_the_others_are_cut`, `test_only_bad_planes_still_make_a_video`, `test_professor_example` |
 | ER-2 | `test_bad_input.py::test_bad_rows_give_the_row_number`, `test_nan_and_inf_are_rejected`, `test_empty_csv` |
 | ER-4 | `test_ex0.py::test_bad_csv_file_stops_and_keeps_an_old_video`, `test_error_while_writing_leaves_no_half_video` |
 | ER-5 | `test_bad_input.py::test_comments_and_empty_lines_are_skipped`, `test_error_after_an_empty_line_gives_the_real_line` |
 | NFR-1, NFR-2 | `benchmark.py`, results in [docs/EXPERIMENT.md](docs/EXPERIMENT.md) |
+| NFR-5 | `test_viewer.py::test_the_window_fits_on_a_small_screen` |

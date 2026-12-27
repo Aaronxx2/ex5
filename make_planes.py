@@ -20,10 +20,12 @@
 
 import argparse
 import csv
+import sys
 from pathlib import Path
 
-import nrrd
 import numpy as np
+
+from Ex0 import read_header
 
 HEADER = ["Number of Points (3 or 4)", "x1", "y1", "z1", "x2", "y2", "z2",
           "x3", "y3", "z3", "x4", "y4", "z4"]
@@ -130,7 +132,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     # Only the header is needed to know the size of the volume.
-    header = nrrd.read_header(str(args.nrrd_file))
+    header = read_header(args.nrrd_file)
     shape = [int(s) for s in header["sizes"]]
     print(f"Volume shape: {tuple(shape)}")
 
@@ -143,4 +145,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, OSError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        sys.exit(1)

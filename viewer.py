@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pyqtgraph as pg
 from PIL import Image
-from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QKeySequence, QPalette, QSurfaceFormat
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
                                QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget, QMainWindow,
@@ -33,7 +33,7 @@ from trajectory import (View, corners, full_size, path, read_spacing, rotation, 
                         yaw_pitch_roll)
 from versions import open_fastest, open_version
 from viewer_parts import (ACCENT, Measure, Number, Scene3D, Sides, SliceView, Strip, gray_limits, paint, pixel_size,
-                          row_place, to_gray, to_square, view_place)
+                          row_place, scrolling, to_gray, to_square, view_place)
 
 
 class Viewer(QMainWindow):
@@ -60,14 +60,15 @@ class Viewer(QMainWindow):
         self.scene = Scene3D()
         right.addWidget(self.scene)
         self.tabs = QTabWidget()
-        self.plane_tab = self.make_plane_tab()
-        self.tabs.addTab(self.plane_tab, "Plane")
-        self.tabs.addTab(self.make_movement_tab(), "Turn / Sweep")
-        self.tabs.addTab(self.make_keys_tab(), "Key planes")
-        self.tabs.addTab(self.make_curve_tab(), "Curve")
-        self.tabs.addTab(self.make_region_tab(), "Region")
+        self.plane_tab, movement_tab, keys_tab, self.curve_tab, self.region_tab = [
+            scrolling(page) for page in (self.make_plane_tab(), self.make_movement_tab(), self.make_keys_tab(),
+                                         self.make_curve_tab(), self.make_region_tab())]
+        for page, name in ((self.plane_tab, "Plane"), (movement_tab, "Turn / Sweep"), (keys_tab, "Key planes"),
+                           (self.curve_tab, "Curve"), (self.region_tab, "Region")):
+            self.tabs.addTab(page, name)
         right.addWidget(self.tabs)
         right.setStretchFactor(0, 1)
+        right.setSizes([260, 560])
 
         self.body = QSplitter(Qt.Horizontal)
         self.body.addWidget(self.make_image_panel())
@@ -265,7 +266,7 @@ class Viewer(QMainWindow):
         return page
 
     def make_curve_tab(self):
-        page = self.curve_tab = QWidget()
+        page = QWidget()
         layout = QVBoxLayout(page)
         note = QLabel("While this tab is open, each click on an image adds a point. Click along a shape "
                       "(a vessel, the croissant...), in any order: first the two ends, then between them. "
@@ -302,7 +303,7 @@ class Viewer(QMainWindow):
         return page
 
     def make_region_tab(self):
-        page = self.region_tab = QWidget()
+        page = QWidget()
         layout = QVBoxLayout(page)
         note = QLabel("While this tab is open, click on an object: it takes all of it, with all its grays, up to "
                       "the dark wall around it. The two numbers are found alone; change them if the result is wrong.")
@@ -1000,6 +1001,8 @@ def main(argv=None):
     app = QApplication(sys.argv[:1])
     dark_theme(app)
     window = Viewer(args.cpu)
+    # On a small screen (a projector): not bigger than the screen, with some room for the title.
+    window.resize(window.size().boundedTo(window.screen().availableSize() - QSize(0, 40)))
     window.show()
     if args.nrrd_file:
         window.guard(window.open_volume, args.nrrd_file)

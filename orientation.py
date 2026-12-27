@@ -6,8 +6,9 @@
 from collections import namedtuple
 from itertools import permutations
 
-import nrrd
 import numpy as np
+
+from Ex0 import read_header
 
 # The file says which space its directions use. Here: (left, posterior, superior) of the patient.
 SPACES = {
@@ -25,7 +26,7 @@ Slice = namedtuple("Slice", "name right down through")
 def read_directions(nrrd_path):
     # Row i: where the axis i of the volume goes, as (left, posterior, superior), length 1.
     # None when the file does not say it.
-    header = nrrd.read_header(str(nrrd_path))
+    header = read_header(nrrd_path)
     signs = SPACES.get(str(header.get("space", "")).lower())
     if signs is None or header.get("space directions") is None:
         return None

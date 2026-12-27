@@ -6,7 +6,8 @@ import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QMatrix4x4
-from PySide6.QtWidgets import QDoubleSpinBox, QGraphicsSimpleTextItem, QHBoxLayout, QSlider, QWidget
+from PySide6.QtWidgets import (QDoubleSpinBox, QFrame, QGraphicsSimpleTextItem, QHBoxLayout, QScrollArea, QSlider,
+                               QWidget)
 
 from orientation import along, letters, plane_line, slice_image
 from slicing import check_shape, four_points
@@ -107,6 +108,16 @@ def surface_points(volume, level, count=9000):
 
 
 # ---- The parts of the window ----
+
+def scrolling(page):
+    # The page of a tab, with a scroll bar when the window is too small for it. Without this, the
+    # window can't be smaller than its biggest tab, and goes out of a small screen.
+    area = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    area.setMinimumWidth(page.minimumSizeHint().width() + area.verticalScrollBar().sizeHint().width())
+    area.setWidget(page)
+    return area
+
 
 class Number(QWidget):
     # A slider and a number box that always show the same value.

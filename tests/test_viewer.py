@@ -325,6 +325,14 @@ def test_measure_on_a_csv_uses_the_size_of_the_voxels(window, tmp_path):
     assert window.voxel(100, 100) is None  # an error frame has no place in the volume
 
 
+def test_the_window_fits_on_a_small_screen(window):
+    # A projector of 1280 x 720 (or 1920 x 1080 at 150%), without the title and the task bar.
+    window.three_action.trigger()
+    for i in range(window.tabs.count()):
+        window.tabs.setCurrentIndex(i)
+        assert window.minimumSizeHint().height() <= 640 and window.minimumSizeHint().width() <= 1280
+
+
 def test_value_under_the_mouse(window, tmp_path):
     window.show()
     window.three_action.trigger()
