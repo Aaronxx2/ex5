@@ -533,3 +533,35 @@ def test_points_of_a_curve_from_a_csv(window, tmp_path):
     with pytest.raises(ValueError, match="at least 2 points"):
         window.import_csv(tmp_path / "bad.csv")
     assert len(window.curve_points) == 3  # nothing changed
+
+
+def test_the_open_tab_decides_what_a_click_does(window):
+    window.show()
+    assert not window.three_action.isChecked()
+    window.tabs.setCurrentWidget(window.curve_tab)  # without the button at the top
+    QApplication.processEvents()
+    assert window.curve_action.isChecked() and window.three_action.isChecked()
+    part = window.slices[1]
+    click(window, part.box, 5, 8)
+    click(window, part.box, 25, 14)
+    assert len(window.curve_points) == 2
+    # Measure comes before, then the curve is back.
+    window.measure_action.trigger()
+    click(window, part.box, 10, 20)
+    assert len(window.curve_points) == 2 and window.measure.length is not None
+    window.measure_action.trigger()
+    assert window.curve_action.isChecked() and not window.measure_action.isChecked()
+    # The orange line still turns, and this adds no point.
+    turn, middle = window.view.turn, part.middle()
+    direction = part.line[1]
+    drag(window, part.box, middle + 9 * direction, middle + 9 * direction + 5 * np.array([-direction[1], direction[0]]))
+    assert not np.allclose(window.view.turn, turn)
+    assert len(window.curve_points) == 2
+    # The other tabs move the pivot, and so does a second click on the button of the tool.
+    for leave in (lambda: window.tabs.setCurrentIndex(1), window.curve_action.trigger):
+        window.tabs.setCurrentWidget(window.curve_tab)
+        leave()
+        assert not any(tool.isChecked() for tool in window.tools) and not part.box.tool
+    click(window, part.box, 12, 9)
+    assert len(window.curve_points) == 2
+    assert np.allclose(window.chosen_pivot() * SPACING, [9, window.chosen_pivot()[1], 12], atol=0.7)

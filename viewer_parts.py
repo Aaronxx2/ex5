@@ -230,7 +230,7 @@ class SliceBox(pg.ViewBox):
     scrolled = Signal(int)
     grabbed = Signal(float, float)
     turned = Signal(float, float)
-    tool = False  # True when the clicks are for a tool: measure, curve or region
+    tool = False  # True when the clicks are for a tool: measure, curve or region. The line still turns.
     turning = False
 
     def on_line(self, right, down):
@@ -241,7 +241,7 @@ class SliceBox(pg.ViewBox):
             self.point(event)
 
     def mouseDragEvent(self, event, axis=None):
-        if event.button() != Qt.LeftButton or self.tool:
+        if event.button() != Qt.LeftButton:
             return
         if event.isStart():
             start = self.mapToView(event.buttonDownPos())
@@ -252,7 +252,7 @@ class SliceBox(pg.ViewBox):
             event.accept()
             place = self.mapToView(event.pos())
             self.turned.emit(place.x(), place.y())
-        else:
+        elif not self.tool:
             self.point(event)
 
     def point(self, event):
@@ -358,7 +358,7 @@ class SliceView(pg.GraphicsLayout):
 
     def hover(self, place):
         # The line is thicker when the mouse can take it. Returns True then. place: None when it is not here.
-        ready = place is not None and not self.box.tool and self.on_line(*place)
+        ready = place is not None and self.on_line(*place)
         self.plane.setPen(pg.mkPen(ACCENT, width=4 if ready else 1.5))
         return ready
 

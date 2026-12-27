@@ -40,7 +40,7 @@ One click in the brain of MRHead: the program finds its edges alone, hides the r
 | Left and right | not known | read from the file, and written around each image |
 | Wrong planes | one wrong plane stopped the whole program; bases that are not parallel, or crossed sides, gave a wrong image | an error frame with the row and the reason, and the other planes are cut |
 | Choosing the version | only NumPy | `Ex0.py` and the viewer take the fastest one by themselves |
-| Tests | 113 | 370 |
+| Tests | 113 | 371 |
 
 **Speed.** Numba is the fastest on small volumes, the card on big ones:
 
@@ -68,11 +68,12 @@ python viewer.py MRHead_1.nrrd
 
 ## The viewer
 
+- The open tab decides what a click does: add a point (**Curve**), choose a part (**Region**), or move the pivot (the others).
 - **Plane**: click on the image to choose the pivot, then turn the plane with the sliders. The 3D view shows where it is. The mouse wheel zooms.
 - **Three views** (Ctrl+T): the slices from above, from the front and from the side, all at the pivot. Click or drag on one of them to move the pivot, the wheel goes to the next slice. The orange line shows where the chosen plane crosses each slice: **drag it to turn the plane**.
 - **Measure** (Ctrl+D): two clicks on any image give the distance in mm. The bottom of the window shows the voxel under the mouse and its value.
-- **Curve** (Ctrl+K): each click adds a point on a shape. The image under the others shows the shape made straight, and its length. **Follow the curve** moves the plane along it, always straight across; a click on the straight image goes there. **Import CSV** also opens a file of points, like `demo/croissant_points.csv`.
-- **Region** (Ctrl+R): one click colors all the voxels of about the same value that touch each other, on the images and in 3D, and gives their volume in cm³. The program finds the tolerance alone; the sliders change it when the result is not good. It is made for thick parts, like the brain: click in the bright part (the white matter). On the thin layers of the croissant the result changes too much from one click to another.
+- **Curve** (Ctrl+K, or its tab): each click adds a point on a shape. The image under the others shows the shape made straight, and its length. **Follow the curve** moves the plane along it, always straight across; a click on the straight image goes there. **Import CSV** also opens a file of points, like `demo/croissant_points.csv`.
+- **Region** (Ctrl+R, or its tab): one click colors all the voxels of about the same value that touch each other, on the images and in 3D, and gives their volume in cm³. The program finds the tolerance alone; the sliders change it when the result is not good. It is made for thick parts, like the brain: click in the bright part (the white matter). On the thin layers of the croissant the result changes too much from one click to another.
 - **Letters** around the images: the side of the patient, L (left), R (right), A (front), P (back), S (head), I (feet). As in medical viewers, the left of the patient is on the right of the axial and coronal images, and the chosen plane starts turned in the same way. There are no letters when the file does not give the directions.
 - **Turn / Sweep**: turns around the pivot from one angle to another, or moves straight through the volume.
 - **Key planes**: add a few planes, and the program makes a smooth movement between them.
@@ -260,7 +261,7 @@ ex5/
 
 ## Testing
 
-`python -m pytest` runs the 370 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba, the 23 tests of the regions and the 35 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 371 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba, the 23 tests of the regions and the 36 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 

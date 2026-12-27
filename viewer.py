@@ -60,7 +60,8 @@ class Viewer(QMainWindow):
         self.scene = Scene3D()
         right.addWidget(self.scene)
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.make_plane_tab(), "Plane")
+        self.plane_tab = self.make_plane_tab()
+        self.tabs.addTab(self.plane_tab, "Plane")
         self.tabs.addTab(self.make_movement_tab(), "Turn / Sweep")
         self.tabs.addTab(self.make_keys_tab(), "Key planes")
         self.tabs.addTab(self.make_curve_tab(), "Curve")
@@ -77,6 +78,7 @@ class Viewer(QMainWindow):
         self.body.setEnabled(False)
 
         self.make_actions()
+        self.tabs.currentChanged.connect(self.tab_opened)
         self.message = QLabel("Open a .nrrd file, or drop it here.")
         self.under_mouse = QLabel()  # always the same width, so the rest of the bar does not move
         self.under_mouse.setMinimumWidth(self.fontMetrics().horizontalAdvance("x 9999  y 9999  z 9999   value -99999.9   "))
@@ -265,8 +267,8 @@ class Viewer(QMainWindow):
     def make_curve_tab(self):
         page = self.curve_tab = QWidget()
         layout = QVBoxLayout(page)
-        note = QLabel("Click on an image to add points along a shape (a vessel, the croissant...). "
-                      "With the three views, the wheel changes the layer.")
+        note = QLabel("While this tab is open, each click on an image adds a point. Click along a shape "
+                      "(a vessel, the croissant...). The wheel changes the layer.")
         note.setWordWrap(True)
         self.point_list = QListWidget()
         remove, clear = QPushButton("Remove"), QPushButton("Clear")
@@ -301,7 +303,7 @@ class Viewer(QMainWindow):
     def make_region_tab(self):
         page = self.region_tab = QWidget()
         layout = QVBoxLayout(page)
-        note = QLabel("Click on a part of the image: it takes all the voxels of about the same value that touch "
+        note = QLabel("While this tab is open, click on a part of the image: it takes all the voxels of about the same value that touch "
                       "each other. If it goes too far, close more passages or take closer values.")
         note.setWordWrap(True)
         self.tolerance = Number(0, 100, step=1)
@@ -357,9 +359,8 @@ class Viewer(QMainWindow):
         self.set_views([])
         self.keys.clear()
         self.show_keys()
-        for tool in self.tools:
-            tool.setChecked(False)
-        self.choose_tool()
+        self.tabs.setCurrentWidget(self.plane_tab)
+        self.tab_opened()
 
         diagonal = full_size(volume.shape, spacing)
         for box, size in zip(self.pivot, volume.shape):
@@ -633,20 +634,33 @@ class Viewer(QMainWindow):
         self.under_mouse.setText(text)
         if self.three_action.isChecked() and self.cutter is not None:
             ready = [part.hover(found[1] if found and part.box is found[0] else None) for part in self.slices]
-            self.picture.viewport().setCursor(Qt.PointingHandCursor if any(ready) else Qt.ArrowCursor)
+            usual = Qt.CrossCursor if any(tool.isChecked() for tool in self.tools) else Qt.ArrowCursor
+            self.picture.viewport().setCursor(Qt.PointingHandCursor if any(ready) else usual)
 
-    def choose_tool(self, chosen=None):
-        # Called after a click on the button of a tool: the others go off.
-        for tool in self.tools:
-            if tool is not chosen:
-                tool.setChecked(False)
+    def choose_tool(self, chosen):
+        # The user clicked on the button of a tool. The curve and the region have their own tab.
+        page = {self.curve_action: self.curve_tab, self.region_action: self.region_tab}.get(chosen)
+        if page:
+            # Changing the tab calls tab_opened. When the tab is already there, call it here.
+            page = page if chosen.isChecked() else self.plane_tab
+            if self.tabs.currentWidget() is not page:
+                self.tabs.setCurrentWidget(page)
+                return
+        self.tab_opened(measure=self.measure_action.isChecked() and chosen is self.measure_action)
+
+    def tab_opened(self, *_, measure=False):
+        # The open tab decides what a click on an image does: add a point of the curve, choose
+        # the region, or else move the pivot. "Measure" comes before, until it is switched off.
+        page = self.tabs.currentWidget()
+        self.measure_action.setChecked(measure)
+        self.curve_action.setChecked(page is self.curve_tab and not measure)
+        self.region_action.setChecked(page is self.region_tab and not measure)
         for part in self.slices:
             part.box.tool = any(tool.isChecked() for tool in self.tools)
             part.hover(None)
         self.measure.clear()
-        page = {self.curve_action: self.curve_tab, self.region_action: self.region_tab}.get(chosen)
-        if page and chosen.isChecked():
-            self.tabs.setCurrentWidget(page)
+        if self.curve_action.isChecked() and not self.three_action.isChecked():
+            self.three_action.trigger()  # one image is not enough to follow a shape in 3D
 
     def image_clicked(self, event):
         if self.cutter is None or event.button() != Qt.LeftButton:
