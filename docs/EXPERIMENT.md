@@ -191,7 +191,7 @@ It takes the fastest version in the 3 cases. The differences between the last co
 
 ## Following a real vessel: the aorta
 
-`CTA-cardio.nrrd` (DATASET.md) with the 12 points of `demo/aorta_points.csv`, opened in the viewer with **Import CSV**. The widths are measured with **Measure**, from one side of the vessel to the other, at the layer z = 250:
+`CTA-cardio.nrrd` (DATASET.md) with the 24 points of `demo/aorta_points.csv`, opened in the viewer with **Import CSV**. The widths are measured with **Measure**, from one side of the vessel to the other, at the layer z = 250:
 
 | Image | Width of the aorta |
 |---|---|
@@ -201,9 +201,9 @@ It takes the fastest version in the 3 cases. The differences between the last co
 ![The aorta: 66 mm on the usual slice, 24 mm straight across, and made straight along its curve](images/aorta.png)
 
 - The arch of the aorta is almost horizontal, so a horizontal slice cuts it lengthwise. A doctor knows this shape and would not be wrong here, but the same error is smaller and harder to see on a vessel that is only a little bent.
-- The 345 mm of aorta are in one image. The bright vessel stays in the middle from one end to the other: the points are well placed.
+- The 342 mm of aorta are in one image. The bright vessel stays in the middle from one end to the other: the points are well placed.
 - The width depends on where we click: 1 or 2 mm between two tries. It is not compared with the measure of a doctor.
-- The points were not clicked by hand: a small script, not in the repository, looked for the center of the vessel slice by slice. The curve and the images are made by the program.
+- The points were not clicked by hand: a small script, not in the repository, looked for the center of the vessel, all along it. On average the curve is 0.2 mm from the center that this script finds, 1.6 mm at worst. The curve and the images are made by the program.
 - The region tool does not work on this vessel: one click takes the whole body. There is only one limit for the whole scan, and here it is between the air and the body.
 
 ## Is the volume of a region right?

@@ -62,7 +62,7 @@ The tests build their own small volumes, in memory or as real NRRD files in a te
 | `random_100.csv` | 100 random triangles and trapezoids in all directions, most with points outside the volume (`make_planes.py --mode random --seed 0`) |
 | `demo/keys.csv` | the 6 key planes of `demo/key_planes.mp4`, squares in mm for MRHead |
 | `demo/croissant_points.csv` | 7 points along the croissant, for `curve.py` and the viewer |
-| `demo/aorta_points.csv` | 12 points along the center of the aorta of `CTA-cardio.nrrd`, for the same tools |
+| `demo/aorta_points.csv` | 24 points along the center of the aorta of `CTA-cardio.nrrd`, for the same tools |
 | `professor_example.csv` | the example from the exercise |
 
 `make_planes.py` reads only the header of a NRRD file, so it makes planes for any volume size.

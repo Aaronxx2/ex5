@@ -22,7 +22,11 @@ A scan is stored as a pile of flat images, but the shapes inside are tilted, cur
 
 The same croissant three times: a flat cut with the curve in pink, the croissant made straight along this curve, and a cut across it, where the dough is a spiral. The video: [`demo/croissant_curve.mp4`](demo/croissant_curve.mp4).
 
-**Why it matters: a real vessel.** This is the aorta, the biggest artery of the body, on a chest scan. On the usual slice its arch is cut lengthwise, and looks about 66 mm wide. The plane that follows the curve is straight across the vessel: it is 24 mm.
+**Why it matters: a real vessel.** This is the aorta, the biggest artery of the body, on a chest scan. It goes up from the heart, makes an arch, then goes down along the spine (in pink): no flat cut can follow it. The plane that follows the curve is always straight across the vessel, and the bottom image shows 342 mm of aorta as a straight tube.
+
+![The curve of the aorta in the three views, the cut straight across it, and the aorta made straight](docs/images/aorta_path.png)
+
+On the usual slice the arch is cut lengthwise, and looks about 66 mm wide. Straight across, at the same place, it is 24 mm.
 
 ![The aorta: 66 mm on the usual slice, 24 mm straight across, and made straight along its curve](docs/images/aorta.png)
 
