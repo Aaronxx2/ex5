@@ -171,6 +171,7 @@ A NRRD file can store the axes in any order and direction. In MRHead x goes to t
 
 `curve.py` starts from a few points chosen by the user.
 
+- **The order of the points** is not the order of the clicks. A new point goes where it makes the shortest detour, like a new stop in a trip: before the first point, after the last one, or between two of them. It can be wrong on a shape that comes back close to itself.
 - **The curve** is a natural cubic spline, computed in mm: it goes through all the points, without corners. Then we walk on it with equal steps, so the video has a constant speed.
 - **The planes** are perpendicular to the direction of the curve. This is not enough: a plane can still turn around this direction, and the image would spin. So each plane is the one before, turned as little as possible. The first one is the nearest of the three usual slices, so the head is up.
 - The result is a list of planes like the others, so `Ex0.py` cuts it with the professor's algorithm.

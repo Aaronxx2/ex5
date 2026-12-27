@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
                                QMessageBox, QProgressDialog, QPushButton, QSlider, QSpinBox, QSplitter,
                                QTabWidget, QVBoxLayout, QWidget)
 
-from curve import follow, is_points_file, read_points, unroll, walk
+from curve import best_place, follow, is_points_file, read_points, unroll, walk
 from Ex0 import Row, check_rows, frame_size, gray_scale, load_volume, make_frame, plane_size, read_rows, save_video
 from make_planes import write_planes
 from orientation import read_directions, three_slices
@@ -268,7 +268,8 @@ class Viewer(QMainWindow):
         page = self.curve_tab = QWidget()
         layout = QVBoxLayout(page)
         note = QLabel("While this tab is open, each click on an image adds a point. Click along a shape "
-                      "(a vessel, the croissant...). The wheel changes the layer.")
+                      "(a vessel, the croissant...), in any order: first the two ends, then between them. "
+                      "The wheel changes the layer.")
         note.setWordWrap(True)
         self.point_list = QListWidget()
         remove, clear = QPushButton("Remove"), QPushButton("Clear")
@@ -716,11 +717,13 @@ class Viewer(QMainWindow):
     # -- The curve (curve.py)
 
     def add_point(self, voxel):
-        if self.curve_points and np.linalg.norm((voxel - self.curve_points[-1]) * self.spacing) < 0.5:
+        if any(np.linalg.norm((voxel - point) * self.spacing) < 0.5 for point in self.curve_points):
             return  # two clicks at the same place
-        self.curve_points.append(voxel)
+        place = best_place(self.curve_points, voxel, self.spacing)
+        self.curve_points.insert(place, voxel)
         self.set_pivot(voxel)  # the other slices show this layer
         self.curve_changed()
+        self.point_list.setCurrentRow(place)  # so "Remove" takes off this one
 
     def remove_point(self):
         row = self.point_list.currentRow()
@@ -758,6 +761,8 @@ class Viewer(QMainWindow):
     def show_unrolled(self):
         if len(self.curve_points) >= 2:
             self.strip.show_image(self.unrolled_gray(), self.unrolled_pixel, walk(self.curve_points, self.spacing, 1)[2])
+            if len(self.curve_points) == 2:
+                self.strip.title.setText("2 points make a straight line: click between them to bend it")
 
     def unrolled_gray(self):
         return to_gray(self.unrolled, self.black.value(), self.white.value())

@@ -94,6 +94,17 @@ def test_the_unrolled_tube_is_a_straight_band(tube, angle):
     assert np.all(np.abs(np.argmax(band[:, 2:-2], axis=0) - 8) <= 1)
 
 
+@pytest.mark.parametrize("order", [[0, 1, 2, 3, 4, 5, 6], [6, 5, 4, 3, 2, 1, 0], [0, 6, 3, 1, 5, 2, 4], [3, 2, 4, 1, 5, 0, 6], [2, 5, 0, 6, 3, 1, 4]])
+def test_points_clicked_in_any_order_make_the_same_curve(order):
+    # The croissant of demo/croissant_points.csv, and a flatter curve where the voxels are not cubes.
+    croissant = [[165, 262, 62], [222, 262, 105], [262, 262, 170], [276, 262, 250], [262, 262, 330], [222, 262, 395], [165, 262, 438]]
+    for points, spacing in ((croissant, np.full(3, 0.37)), (arc().tolist(), SPACING)):
+        found = []
+        for i in order:
+            found.insert(curve.best_place(found, points[i], spacing), points[i])
+        assert found == points or found == points[::-1]
+
+
 def test_bad_curves():
     with pytest.raises(ValueError, match="at least 2 points"):
         curve.walk([[1, 2, 3]], SPACING, 1)

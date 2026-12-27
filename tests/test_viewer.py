@@ -565,3 +565,19 @@ def test_the_open_tab_decides_what_a_click_does(window):
     click(window, part.box, 12, 9)
     assert len(window.curve_points) == 2
     assert np.allclose(window.chosen_pivot() * SPACING, [9, window.chosen_pivot()[1], 12], atol=0.7)
+
+
+def test_a_click_between_two_points_bends_the_curve(window):
+    window.show()
+    window.tabs.setCurrentWidget(window.curve_tab)
+    QApplication.processEvents()
+    part = window.slices[1]
+    click(window, part.box, 5, 8)
+    click(window, part.box, 30, 8)
+    assert "straight line" in window.strip.title.text
+    click(window, part.box, 17, 16)
+    assert np.allclose([point[2] * 1.3 for point in window.curve_points], [5, 17, 30], atol=0.7)
+    assert "mm" in window.strip.title.text
+    assert window.point_list.currentRow() == 1
+    window.remove_point()  # the last click, not the last of the list
+    assert np.allclose([point[2] * 1.3 for point in window.curve_points], [5, 30], atol=0.7)

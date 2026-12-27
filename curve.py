@@ -63,6 +63,17 @@ def spline(points):
     return position, direction, t[-1]
 
 
+def best_place(points, new, spacing):
+    # Where a new point goes in the list, when the points are not clicked in order: like a new
+    # stop in a trip, at the place that makes the shortest detour. 0: before the first one.
+    if len(points) < 2:
+        return len(points)
+    away = length((np.array(points, dtype=float) - new) * spacing)  # from the new point to each point
+    pieces = length(np.diff(np.array(points, dtype=float), axis=0) * spacing)
+    detours = [away[0], *(away[:-1] + away[1:] - pieces), away[-1]]
+    return int(np.argmin(detours))
+
+
 def walk(points, spacing, step):
     # A point every `step` mm along the curve: (positions in mm, directions, length of the curve in mm).
     if step <= 0:
