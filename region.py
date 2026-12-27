@@ -1,35 +1,39 @@
-# Finds a region from one voxel: all the voxels of about the same value that touch each other
-# (region growing). It gives the volume of a part of the scan in cm3, for example the brain.
+# Finds a whole object from one voxel (the brain, for example), and gives its volume in cm3.
 # Needs: python -m pip install -r requirements-numba.txt
 #
-# The simple version goes too far: in the head, a few voxels are enough to go from the brain
-# to the skin. So the region can't go through a thin passage:
-#   1. keep the voxels of about the same value
-#   2. take off `passage` layers of voxels: the thin passages disappear
+#   1. a limit cuts the volume in two: what is bright and what is dark
+#   2. take off a few layers of the bright voxels: the thin passages to other objects disappear
 #   3. from the chosen voxel, keep what touches it
-#   4. put the layers back, only on the voxels of step 1
-# "About the same value" is found alone (see find), and the user can change it.
+#   4. put the layers back, only on the bright voxels
+#
+# So the object can have many different grays inside: it stops at the dark wall around it.
+# The limit and the number of layers are found alone, and the user can change them.
+# From a dark voxel it is the same with bright and dark exchanged.
+#
+# check_region.py measures the errors on balls of known volume.
 
 from collections import namedtuple
 
 import numpy as np
 from numba import njit, prange
 
+MOST_LAYERS = 8  # an object that needs more is not separated by its shape
+
 # mask: 1 in the region and 0 outside, same shape as the volume. count: number of voxels inside.
-# value, tolerance: the values of the region are between value - tolerance and value + tolerance.
-Region = namedtuple("Region", "mask count value tolerance")
+# limit: between bright and dark. bright: is the region the bright side? passage: number of layers.
+Region = namedtuple("Region", "mask count limit bright passage")
 
 
 # In these functions x is the inside loop, because x is first in memory (like a NRRD file).
 
 @njit(parallel=True, cache=True)
-def between(volume, low, high):
+def one_side(volume, limit, bright):
     sx, sy, sz = volume.shape
     mask = np.empty((sz, sy, sx), dtype=np.uint8).T
     for z in prange(sz):
         for y in range(sy):
             for x in range(sx):
-                mask[x, y, z] = low <= volume[x, y, z] <= high
+                mask[x, y, z] = (volume[x, y, z] >= limit) == bright
     return mask
 
 
@@ -65,16 +69,15 @@ def widen(mask, allowed):
 
 
 @njit(cache=True)
-def touching(mask, x, y, z, limit):
+def touching(mask, out, x, y, z):
     # What touches the voxel (x, y, z), like the paint bucket of a drawing program, in 3D.
     # It fills a whole line along x at once, then looks at the 4 lines next to it.
     # `todo` is the list of the voxels where a line still has to be filled.
-    # It stops after `limit` voxels.
+    # It writes 1 in `out` and returns the number of voxels.
     sx, sy, sz = mask.shape
-    out = np.zeros((sz, sy, sx), dtype=np.uint8).T
-    todo = [(x, y, z)]
     count = 0
-    while todo and count < limit:
+    todo = [(x, y, z)]
+    while todo:
         x, y, z = todo.pop()
         if out[x, y, z]:
             continue
@@ -91,7 +94,51 @@ def touching(mask, x, y, z, limit):
                     # One voxel per line is enough: the first one that touches our line.
                     if mask[i, j, k] and not out[i, j, k] and (i == first or not mask[i - 1, j, k]):
                         todo.append((i, j, k))
+    return count
+
+
+@njit(parallel=True, cache=True)
+def fill_specks(mask):
+    # A voxel with its 6 neighbors in the mask is only noise: put it in the mask too.
+    sx, sy, sz = mask.shape
+    out = np.empty((sz, sy, sx), dtype=np.uint8).T
+    for z in prange(sz):
+        for y in range(sy):
+            for x in range(sx):
+                out[x, y, z] = mask[x, y, z]
+                if not mask[x, y, z] and 0 < x < sx - 1 and 0 < y < sy - 1 and 0 < z < sz - 1:
+                    out[x, y, z] = (mask[x - 1, y, z] + mask[x + 1, y, z] + mask[x, y - 1, z]
+                                    + mask[x, y + 1, z] + mask[x, y, z - 1] + mask[x, y, z + 1]) == 6
     return out
+
+
+def biggest_piece(mask, voxel, distance):
+    # The biggest piece of the mask that has a voxel near this one: not a crumb that is a little nearer.
+    box, first = around(mask, voxel, distance)
+    seen, best, size, pieces = np.zeros_like(mask), None, 0, 0
+    for start in (np.argwhere(box) + first).tolist():
+        if not seen[tuple(start)]:
+            count = touching(mask, seen, *start)
+            pieces += 1
+            if count > size:
+                best, size = start, count
+    if pieces < 2:
+        return seen if pieces else None
+    piece = np.zeros_like(mask)
+    touching(mask, piece, *best)
+    return piece
+
+
+@njit(parallel=True, cache=True)
+def count_lost(left, before, piece):
+    # Voxels that are still there and were in the region before, but not in the piece we keep.
+    sx, sy, sz = left.shape
+    count = 0
+    for z in prange(sz):
+        for y in range(sy):
+            for x in range(sx):
+                count += left[x, y, z] and before[x, y, z] and not piece[x, y, z]
+    return count
 
 
 def around(volume, voxel, distance):
@@ -100,78 +147,87 @@ def around(volume, voxel, distance):
     return volume[tuple(slice(a, v + distance + 1) for a, v in zip(first, voxel))], first
 
 
-def usual_value(volume, voxel, tolerance):
-    # The value to look for. One voxel alone has too much noise, and a part of the body is never
-    # all the same gray: from the value of the click, go to the mean of the voxels around that
-    # look like it, a few times. In the brain, it ends between the gray matter and the white one.
-    value = around(volume, voxel, 1)[0].mean()
-    box = around(volume, voxel, 15)[0].astype(float)
-    for _ in range(5):
-        near = box[np.abs(box - value) <= tolerance]
-        if near.size == 0:
-            break
-        value = near.mean()
-    return float(value)
-
-
 def ready(volume):
     # Numba needs the byte order of the PC, and x first in memory. No copy for a NRRD file.
     return np.asfortranarray(volume.astype(volume.dtype.newbyteorder("="), copy=False))
 
 
-def grow(volume, voxel, value, tolerance, passage=3, limit=None):
-    # The region of `voxel`: the values between value - tolerance and value + tolerance.
-    # passage: number of layers of step 2. limit: stop after about this number of voxels.
-    # Returns None when there is nothing thick enough there.
-    volume = ready(volume)
-    allowed = between(volume, value - tolerance, value + tolerance)
-    mask = allowed
-    for _ in range(passage):
-        mask = shrink(mask)
-    # The chosen voxel can be in the layers we took off: start from the nearest one that is left.
-    box, first = around(mask, voxel, passage + 2)
-    left = np.argwhere(box) + first
-    if len(left) == 0:
-        return None
-    start = left[np.argmin(np.sum((left - voxel) ** 2, axis=1))]
-    mask = touching(mask, *(int(i) for i in start), limit or volume.size)
-    for _ in range(passage):
-        mask = widen(mask, allowed)
-    return Region(mask, int(np.count_nonzero(mask)), value, tolerance)
+def dark_limit(volume):
+    # The value between the dark voxels and the bright ones (Otsu's method): it tries 255 limits
+    # and takes the one where the two groups are the farthest from each other.
+    sample = volume.ravel(order="K")[::max(1, volume.size // 1_000_000)].astype(float)
+    inside = sample[sample > sample.min()]
+    if inside.size == 0:
+        return float(sample.min())  # only one value
+    # A few very bright voxels (the fat in a head) must not pull the limit up.
+    sample = np.minimum(sample, np.percentile(inside, 99.5))
+    counts, edges = np.histogram(sample, 256)
+    middles = (edges[1:] + edges[:-1]) / 2
+    dark, total = np.cumsum(counts)[:-1], counts.sum()
+    dark_sum, whole_sum = np.cumsum(counts * middles)[:-1], np.sum(counts * middles)
+    gap = whole_sum / total * dark - dark_sum  # how far the dark group is from the mean
+    score = gap ** 2 / (dark * (total - dark))
+    # When there is nothing between the groups, many limits are as good: take the one in the middle.
+    return float(np.mean(edges[1:-1][score >= score.max() * (1 - 1e-9)]))
 
 
-def find(volume, voxel, most, passage=3):
-    # The same, but it chooses the tolerance alone, up to `most`. With a bigger and bigger
-    # tolerance the region grows slowly, and suddenly jumps when it goes through a wall (from the
-    # brain to the skin, or from the croissant to the air). The good one is just before.
-    volume = ready(volume)
-    value = usual_value(volume, voxel, most / 2)
-    tolerances, counts = [], []
-    for tolerance in np.linspace(most / 4, most, 14).tolist():
-        region = grow(volume, voxel, value, tolerance, passage, limit=volume.size // 2)
-        if region and region.count >= volume.size // 2:
-            break  # more than half of the scan: this is the background
-        if region:
-            tolerances.append(tolerance)
-            counts.append(region.count)
-    if not counts:
-        return None
-    return grow(volume, voxel, value, tolerances[before_the_jump(counts)], passage)
+def is_bright(volume, voxel, limit):
+    # Dark only when the voxel and what is around it are dark: a dark voxel in a bright object is
+    # noise, and a bright voxel with dark ones around is on the edge of a bright object.
+    return bool(volume[tuple(voxel)] >= limit or around(volume, voxel, 1)[0].mean() >= limit)
 
 
-def before_the_jump(counts):
-    # Which size is the last one before the biggest jump (the last of all when there is no jump).
-    # Less than 20% more is not a jump. 10 times more is not one either: it is a very small
-    # island that joins the rest of the same part.
-    jumps = [after - before if 1.2 * before < after < 10 * before else 0 for before, after in zip(counts, counts[1:])]
-    if not any(jumps):
-        return len(counts) - 1
-    i = int(np.argmax(jumps))
-    # The region can start to leak a little before. Then it grows faster and faster: go back.
-    growth = [after / before - 1 for before, after in zip(counts, counts[1:])]
-    while i >= 2 and growth[i - 1] > max(growth[i - 2], 0.01):
-        i -= 1
-    return i
+def pieces(volume, voxel, limit):
+    # The region of the voxel with 0, 1, 2... layers taken off, until nothing is left:
+    # (region, lost). lost: how big is what has just come off, compared to what we keep.
+    volume, bright = ready(volume), is_bright(volume, voxel, limit)
+    allowed = left = fill_specks(one_side(volume, limit, bright))
+    before = None
+    for passage in range(MOST_LAYERS + 1):
+        if passage:
+            left = shrink(left)
+        # The chosen voxel can be in the layers we took off: look a little around it.
+        piece = biggest_piece(left, voxel, passage + 2)
+        if piece is None:
+            return
+        # Another object that was in the region before, and that does not touch it any more.
+        lost = 0 if before is None else count_lost(left, before, piece) / np.count_nonzero(piece)
+        mask = piece
+        for _ in range(passage):
+            mask = widen(mask, allowed)
+        yield Region(mask, int(np.count_nonzero(mask)), limit, bright, passage), lost
+        before = mask
+
+
+def grow(volume, voxel, limit, passage):
+    # The region with this limit and this number of layers. None when nothing is left there.
+    return next((region for region, _ in pieces(volume, voxel, limit) if region.passage == passage), None)
+
+
+def find(volume, voxel):
+    # The same, but it chooses the limit and the number of layers alone.
+    counts, losses, before, best = [], [], None, None
+    for region, lost in pieces(volume, voxel, dark_limit(volume)):
+        counts.append(region.count)
+        losses.append(lost)
+        # We must see the next size to know that a region is good. Keep only the best one: in a
+        # big volume all of them would fill the memory.
+        if best_passage(counts, losses) == region.passage - 1:
+            best = before
+        before = region
+    return best or before
+
+
+def best_passage(counts, losses):
+    # With 0, 1, 2... layers taken off. The good number is the one where the biggest other object
+    # comes off, and after which the region stays almost the same. When nothing comes off, the
+    # object is alone. When the region goes on falling to pieces, the object itself is made of
+    # thin layers (the croissant). In both cases: do not take off anything.
+    best, biggest = 0, 0.05  # less than 5% is a crumb
+    for passage in range(1, len(counts) - 1):
+        if losses[passage] > biggest and counts[passage + 1] > 0.8 * counts[passage]:
+            best, biggest = passage, losses[passage]
+    return best
 
 
 def cubic_cm(region, spacing):

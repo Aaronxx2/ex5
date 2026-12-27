@@ -456,19 +456,13 @@ def ball_window(window, tmp_path):
     return window
 
 
-def is_the_ball(window):
-    # The region never goes out of the ball. It can miss a few voxels at its tips (region.py, step 2).
-    mask = window.region.mask.astype(bool)
-    return not np.any(mask & ~window.ball) and mask.sum() > 0.95 * window.ball.sum()
-
-
 def test_region_with_a_click(ball_window, tmp_path):
     window = ball_window
     open_three_views(window)
     window.region_action.trigger()
     assert window.tabs.currentWidget() is window.region_tab
     click(window, window.slices[0].box, 17, 16)
-    assert is_the_ball(window)
+    assert np.array_equal(window.region.mask, window.ball)
     assert f"{window.region.count * 1.3 / 1000:.1f} cm³" in window.region_text.text()
     # In red on the slices and on the plane, exactly where the ball is.
     for image in (window.item.image, *[part.item.image for part in window.slices]):
@@ -497,15 +491,20 @@ def red_count(window):
     return count
 
 
-def test_region_with_a_tolerance_chosen_by_hand(ball_window):
+def test_region_with_numbers_chosen_by_hand(ball_window):
     window = ball_window
     window.choose_region(np.array([20.0, 18, 15]))
-    window.search_again(250)  # everything
+    assert 40 < window.limit.value() < 200 and window.passage.value() == 0
+    window.limit.box.setValue(40)  # the gray around the ball is bright too: everything
+    assert window.region_timer.isActive()
     window.find_region()
     assert window.region.count == window.volume.size
-    window.search_again(None)
+    window.passage.box.setValue(2)
+    window.limit.box.setValue(100)
     window.find_region()
-    assert is_the_ball(window)
+    assert window.region.passage == 2 and 0.9 * window.ball.sum() < window.region.count <= window.ball.sum()
+    window.choose_region(np.array([20.0, 18, 15]))  # a new click finds the numbers again
+    assert np.array_equal(window.region.mask, window.ball)
 
 
 def test_only_one_tool_at_a_time_and_a_new_volume_clears_them(ball_window, tmp_path):

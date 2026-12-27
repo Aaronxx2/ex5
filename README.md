@@ -24,7 +24,9 @@ The same croissant three times: a flat cut with the curve in pink, the croissant
 
 ![The brain found with one click, without the rest of the head](docs/images/viewer_brain.png)
 
-One click in the brain of MRHead: the program finds its edges alone, hides the rest and gives its volume, about 1 390 cm³.
+One click in the brain of MRHead: the program finds its edges alone, hides the rest and gives its volume, about 1 360 cm³. Is this volume right? We can't open the head, so `check_region.py` tries the same tool on balls of known volume, with many different grays. The error is under 1%:
+
+![Nine balls of known volume, and what the program found in red](docs/images/region_balls.png)
 
 ## What is new
 
@@ -40,7 +42,7 @@ One click in the brain of MRHead: the program finds its edges alone, hides the r
 | Left and right | not known | read from the file, and written around each image |
 | Wrong planes | one wrong plane stopped the whole program; bases that are not parallel, or crossed sides, gave a wrong image | an error frame with the row and the reason, and the other planes are cut |
 | Choosing the version | only NumPy | `Ex0.py` and the viewer take the fastest one by themselves |
-| Tests | 113 | 377 |
+| Tests | 113 | 393 |
 
 **Speed.** Numba is the fastest on small volumes, the card on big ones:
 
@@ -73,7 +75,7 @@ python viewer.py MRHead_1.nrrd
 - **Three views** (Ctrl+T): the slices from above, from the front and from the side, all at the pivot. Click or drag on one of them to move the pivot, the wheel goes to the next slice. The orange line shows where the chosen plane crosses each slice: **drag it to turn the plane**.
 - **Measure** (Ctrl+D): two clicks on any image give the distance in mm. The bottom of the window shows the voxel under the mouse and its value.
 - **Curve** (Ctrl+K, or its tab): each click adds a point on a shape, in any order (each point goes where it makes the shortest detour). The image under the others shows the shape made straight, and its length. **Follow the curve** moves the plane along it, always straight across; a click on the straight image goes there. **Import CSV** also opens a file of points, like `demo/croissant_points.csv`.
-- **Region** (Ctrl+R, or its tab): one click colors all the voxels of about the same value that touch each other, on the images and in 3D, and gives their volume in cm³. The program finds the tolerance alone; the sliders change it when the result is not good. It is made for thick parts, like the brain: click in the bright part (the white matter). On the thin layers of the croissant the result changes too much from one click to another.
+- **Region** (Ctrl+R, or its tab): one click takes a whole object with all its grays, up to the dark wall around it. It is in red on the images and in 3D, with its volume in cm³. Click in the brain, in the dark ventricles inside it, or in the dough of the croissant. The two numbers are found alone; the sliders change them when the result is wrong.
 - **Letters** around the images: the side of the patient, L (left), R (right), A (front), P (back), S (head), I (feet). As in medical viewers, the left of the patient is on the right of the axial and coronal images, and the chosen plane starts turned in the same way. There are no letters when the file does not give the directions.
 - **Turn / Sweep**: turns around the pivot from one angle to another, or moves straight through the volume.
 - **Key planes**: add a few planes, and the program makes a smooth movement between them.
@@ -135,6 +137,7 @@ Other commands:
 
 ```powershell
 python make_planes.py MRHead_1.nrrd my_planes.csv --mode random --count 100   # make a CSV of planes
+python check_region.py                                                        # errors of the volumes on balls of known size
 python benchmark.py --numba --gpu                                                     # cuts per second on 500^3
 python -m pytest                                                              # run the tests
 ```
@@ -203,7 +206,7 @@ flowchart TD
 
 - **The core does not know the programs.** `slicing.py` only gets a NumPy array and points: no file, no window. So it can be tested alone, and a faster version can replace it without changing anything else.
 - **The fast versions are optional.** `versions.py` imports them only when they are needed, and takes the next one when one is missing. They use the checks of `slicing.py`, so the three versions refuse the same planes. `NumbaVolume` and `GpuVolume` are used in the same way: `extract_slice(a1, a2, b, c, smooth)`.
-- `tests/`, `benchmark.py` and `make_demo.py` are around this: they use these files, and no file uses them.
+- `tests/`, `benchmark.py`, `check_region.py` and `make_demo.py` are around this: they use these files, and no file uses them.
 
 ### The way of one plane, from the CSV to the video
 
@@ -231,9 +234,10 @@ flowchart LR
 | `make_planes.py` | `rotating_planes`, `random_planes`: lists of planes. `write_planes`: the CSV |
 | `orientation.py` | `read_directions`: where the axes of the file go in the patient. `letters`: the side in a direction. `three_slices`, `slice_image`: axial, coronal, sagittal |
 | `curve.py` | `spline`: a smooth curve through the points. `walk`: a point every mm on it. `follow`: the planes across it. `unroll`: the image of the curve made straight |
-| `region.py` | `grow`: the voxels of about the same value that touch each other. `find`: the same, and it chooses the tolerance. `shrink`, `widen`, `touching`: the steps, compiled by Numba |
+| `region.py` | `find`: the object under a click. `dark_limit`: the value between dark and bright. `pieces`: the region with 0, 1, 2... layers taken off. `best_passage`: which one is good. `shrink`, `widen`, `touching`: the steps, compiled by Numba |
 | `viewer.py` | `Viewer`: the window, and what each button does |
 | `viewer_parts.py` | `SliceView`: one of the three views. `Strip`: the unrolled image. `Scene3D`: the 3D view. `Measure`: the distance. `Number`: a slider with a number box. `view_place`, `row_place`: where a cut is in 3D |
+| `check_region.py` | makes balls of known volume with different grays, and measures the error of `region.py` |
 | `benchmark.py` | cuts per second with NumPy, Numba and CUDA |
 | `make_demo.py` | makes the pictures and the video of "What is new" (needs matplotlib) |
 
@@ -243,7 +247,7 @@ ex5/
 ├── Ex0.py  viewer.py  trajectory.py  curve.py  make_planes.py   the programs
 ├── viewer_parts.py                                              the parts of the window
 ├── orientation.py  region.py                                    sides of the patient, parts of the volume
-├── benchmark.py  make_demo.py                                   speed, pictures
+├── benchmark.py  check_region.py  make_demo.py                  speed, errors of the volumes, pictures
 ├── tests/            the tests, and slow_slicing.py: the first loop version, kept as a reference
 ├── docs/             design, data, tests, experiment
 ├── demo/             the videos
@@ -261,7 +265,7 @@ ex5/
 
 ## Testing
 
-`python -m pytest` runs the 377 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba, the 23 tests of the regions and the 37 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 393 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba, the 39 tests of the regions and the 37 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 
@@ -272,7 +276,7 @@ The tests use volumes where the right answer is known in advance:
 - **movements**: every plane goes through the pivot, with exactly the angle asked, and a ball cut at every angle keeps the same area (`test_trajectory.py`);
 - **left and right**: the 48 ways to store a volume, with voxels that hold their distance to the left of the patient (`test_orientation.py`);
 - **a bent tube**: cut across its curve it is always the same disk, and made straight it is a band of the same width (`test_curve.py`);
-- **a ball in a shell in a skin**: the region must stop at the shell, and be the same as with a slow version (`test_region.py`);
+- **balls of known volume** with different grays, noise, or a skin around: the region must have the volume of the formula 4/3 × π × r³, from any click (`test_region.py`);
 - **the viewer**, with real clicks: the distance in mm, the value under the mouse, and the same video as `Ex0.py` for a CSV (`test_viewer.py`);
 - **bad inputs and the demo itself**, with real NRRD, CSV and MP4 files (`test_bad_input.py`, `test_ex0.py`).
 

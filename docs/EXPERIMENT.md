@@ -189,20 +189,39 @@ It takes the fastest version in the 3 cases. The differences between the last co
 
 ![The viewer on the croissant](images/viewer_croissant.png)
 
-## Does one click find the brain?
+## Is the volume of a region right?
 
-On MRHead, we took 60 random voxels of the brain and started a region from each one. "Good" is between 1 200 and 1 450 cm³, and the images were checked by eye for a few of them. The good results are all between 1 309 and 1 405 cm³.
+For a brain we do not know the answer, so we use balls of radius 30 mm: 4/3 × π × 30³ = 113.1 cm³. `python check_region.py --clicks 100` puts different grays inside, clicks on random voxels of the ball, also on its edge, and compares:
 
-| Version | Good | Too small | Goes out of the brain |
-|---|---|---|---|
-| Fixed tolerance (27), value of the clicked place (400 clicks) | 36% | not counted | not counted |
-| Tolerance found alone, value of what is around (60 clicks) | 87% (52) | 13% (8) | 0% |
+![Nine balls of known volume, and what the program found in red](images/region_balls.png)
 
-- The first version looked perfect with the first click we tried. It was wrong for more than half of the clicks: one good picture proves nothing.
-- The 8 bad clicks are the 8 with the lowest values around them (58 to 71): the gray matter, or the edge of the brain. All the clicks over 71 are good, so clicking in the bright part is enough.
-- On the croissant it is not reliable: 8 random clicks in the dough gave from 0 to 222 cm³.
-- This is one head only. We chose the rule by looking at this head, so another scan can give worse results.
-- One click takes about 0.6 s on the processor (8.5 million voxels, 14 tolerances tried).
+| Ball | Found by 100 clicks | Biggest error |
+|---|---|---|
+| one gray, noise, two grays, four grays, from dark to bright, cubes of all grays, each voxel its gray | always 112.9 cm³ | 0.1% |
+| two grays or cubes of all grays, with a dark wall and a skin that touches the ball by 6 small bridges | always 112.8 cm³ | 0.2% |
+
+We chose the rules by looking at these balls, so we also tried 27 other ones, made with other random numbers (216 clicks): the biggest error was 0.23%.
+
+**The first version failed this test.** It took the voxels of about the same value as the click. On almost the same balls (16 clicks in each), it was right for 94% of the clicks with one gray and 81% with a different gray in each voxel, but only 12% with noise, 6% with two grays and 0% with four. Before that, it had looked good on MRHead, because we had chosen its numbers on this head: one good picture proves nothing.
+
+Where it stops working (ball of two grays, 70 and 90, in a skin of 80):
+
+| Change | Found (113 is right) |
+|---|---|
+| gray of the wall: 15, 30, 38 | 113, 113, 113 to 114 |
+| gray of the wall: 45, 55 | 309, 310: the skin is counted too |
+| wall of 4, 2 or 1.3 mm | 113 |
+| bridges of 3, 6, 10, 16 mm | 113, 113, 115, 133: a part of a wide bridge is counted |
+
+On real volumes:
+
+| Click | Found |
+|---|---|
+| 100 random clicks in the brain of MRHead | 1 357 cm³ each time, 0.5 s per click |
+| in the ventricles (dark) | 13 cm³ |
+| 6 random clicks in the dough of the croissant | 168.5 cm³ each time, about 1 s per click |
+
+These three are not checked against a known answer. The volume depends on the limit. For the brain the program chose 41 and 5 layers. With 44 it is 1 321 cm³, and with 38 the region goes into the skin (3 040 cm³): 5 layers are not enough any more. So on a head the volume is an estimate, and the image must be checked.
 
 ## What we learned
 

@@ -304,20 +304,20 @@ class Viewer(QMainWindow):
     def make_region_tab(self):
         page = self.region_tab = QWidget()
         layout = QVBoxLayout(page)
-        note = QLabel("While this tab is open, click on a part of the image: it takes all the voxels of about the same value that touch "
-                      "each other. If it goes too far, close more passages or take closer values.")
+        note = QLabel("While this tab is open, click on an object: it takes all of it, with all its grays, up to "
+                      "the dark wall around it. The two numbers are found alone; change them if the result is wrong.")
         note.setWordWrap(True)
-        self.tolerance = Number(0, 100, step=1)
-        self.tolerance.setToolTip("How different the values can be, more or less than where you clicked")
-        self.passage = Number(0, 6, 3, step=1, decimals=0)
-        self.passage.setToolTip("The region does not go through a passage thinner than about 2 times this number of voxels")
+        self.limit = Number(0, 100, step=1)
+        self.limit.setToolTip("The value between dark and bright. Higher: only the brightest parts")
+        self.passage = Number(0, 8, 0, step=1, decimals=0)
+        self.passage.setToolTip("Layers of voxels taken off, then put back. Higher: closes thicker passages to the other objects")
         self.alone = QCheckBox("Hide everything else")
         self.region_text = QLabel()
         self.region_text.setWordWrap(True)
         clear = QPushButton("Clear")
         clear.clicked.connect(self.clear_region)
         form = QFormLayout()
-        form.addRow("Values, more or less", self.tolerance)
+        form.addRow("Dark limit", self.limit)
         form.addRow("Closes passages of", self.passage)
         form.addRow(self.alone)
         for widget in (note, form, self.region_text, clear):
@@ -326,8 +326,8 @@ class Viewer(QMainWindow):
         # A slider sends many values: wait until it stops a little.
         self.region_timer = QTimer(self, singleShot=True, interval=150)
         self.region_timer.timeout.connect(lambda: self.guard(self.find_region))
-        self.tolerance.changed.connect(lambda _: self.search_again(self.tolerance.value()))
-        self.passage.changed.connect(lambda _: self.search_again(None))
+        for number in (self.limit, self.passage):
+            number.changed.connect(self.search_again)
         self.alone.toggled.connect(self.region_changed)
         return page
 
@@ -376,8 +376,8 @@ class Viewer(QMainWindow):
         self.smooth.blockSignals(False)
 
         self.curve_size.set_range(min(5, diagonal), diagonal, diagonal / 4)
-        self.tolerance.set_range(0, high - low, 0)
-        self.contrast = high - low
+        self.limit.set_range(low, high, low)
+        self.passage.set_value(0)
 
         self.body.setEnabled(True)
         for action in (self.import_action, self.csv_action, self.mp4_action, self.three_action, *self.tools):
@@ -802,37 +802,34 @@ class Viewer(QMainWindow):
         self.asked = None
         self.find_region()
 
-    def search_again(self, tolerance):
-        # The user moved a slider. tolerance: None to find it alone.
-        self.asked = tolerance
+    def search_again(self, *_):
+        # The user moved a slider: use these two numbers.
+        self.asked = self.limit.value(), int(self.passage.value())
         if self.region_voxel:
             self.region_timer.start()
 
     def find_region(self):
         try:
-            from region import cubic_cm, find, grow, usual_value
+            from region import cubic_cm, find, grow
         except ImportError:
             raise ValueError("The regions need Numba: python -m pip install -r requirements-numba.txt")
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            most, passage = 0.36 * self.contrast, int(self.passage.value())
-            if self.asked is None:
-                self.region = find(self.volume, self.region_voxel, most, passage)
-            else:
-                value = usual_value(self.volume, self.region_voxel, most / 2)
-                self.region = grow(self.volume, self.region_voxel, value, self.asked, passage)
+            self.region = (grow(self.volume, self.region_voxel, *self.asked) if self.asked
+                           else find(self.volume, self.region_voxel))
             if self.region:
-                self.tolerance.set_value(self.region.tolerance)
+                self.limit.set_value(self.region.limit)
+                self.passage.set_value(self.region.passage)
                 self.region_cutter = open_version(self.region.mask, "numba")[0]
         finally:
             QApplication.restoreOverrideCursor()
         if self.region:
             share = 100 * self.region.count / self.volume.size
             self.region_text.setText(f"<b style='font-size:16pt'>{cubic_cm(self.region, self.spacing):,.1f} cm³</b><br>"
-                                     f"{self.region.count:,} voxels ({share:.1f}% of the scan), "
-                                     f"values {self.region.value:.0f} ± {self.region.tolerance:.0f}")
+                                     f"{self.region.count:,} voxels ({share:.1f}% of the scan), values "
+                                     f"{'over' if self.region.bright else 'under'} {self.region.limit:.0f}")
         else:
-            self.region_text.setText("Nothing thick enough here: close fewer passages, or take more values.")
+            self.region_text.setText("Nothing is left here: close thinner passages, or change the dark limit.")
         self.region_changed()
 
     def clear_region(self):

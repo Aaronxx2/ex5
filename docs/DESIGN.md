@@ -180,14 +180,19 @@ A NRRD file can store the axes in any order and direction. In MRHead x goes to t
 
 ## 12. The regions
 
-`region.py` finds a part of the volume from one voxel. The simple idea (all the voxels of about the same value that touch each other) does not work on a head: with a tolerance of 30 it took 3 300 cm³ of brain, skin and muscles, because a few voxels are enough to go from one to the other.
+`region.py` finds a whole object from one voxel: the brain, for example.
 
-- **Thin passages are closed**: take off 3 layers of voxels, keep what still touches the chosen voxel, put the layers back. The edges come back, the passages do not.
-- **The tolerance is found alone.** When it gets bigger, the volume grows slowly, and jumps when the region goes through a wall: 1 344, 1 392, then 2 321 cm³. We keep the last one before the biggest jump. A jump from a very small region does not count: it is an island that joins its own part. If the region was already growing faster and faster before the jump, it had started to leak, so we go back a little more.
-- **The value** is not the one of the clicked voxel: the gray matter is about 70 and the white one about 90. We take the mean of what looks like it around the click.
-- **Limits**: it only looks at the values. The region can take up to 3 layers of voxels in a wall that has almost the same value. On the croissant it does not work well: the layers are only a few voxels thick and their values change slowly, so there is no clear jump. With another scan the result can be worse too, so the volume is an estimate and the user can move the sliders. A neural network would be better for one organ, but it is a black box, and it only knows the organs and the scans it was trained on.
+1. **A limit between dark and bright.** It comes from the whole scan, with Otsu's method: try 255 limits, keep the one where the two groups of voxels are the farthest from each other. The object can have many grays inside, it only has to be brighter than the wall around it.
+2. **Take off layers of voxels.** The brain touches the skin by small bridges. When we take off a few layers, the bridges disappear before the brain does.
+3. **Keep what touches the click**, then **put the layers back**, only on bright voxels. The edges come back, the bridges do not.
 
-How often it works: EXPERIMENT.md.
+- **How many layers?** We try from 0 to 8, and look at what comes off. At 5 layers in MRHead, a big piece (the skin and the muscles) comes off at once: the volume goes from 3 076 to 1 357 cm³, and then stays almost the same. For an object alone nothing comes off: 0 layers. The croissant falls to pieces because its layers are thin: 0 layers too.
+- A bright click takes the bright side, a dark click the dark side. So a click in the black middle of the brain gives the ventricles.
+- A dark voxel with 6 bright neighbors is noise, and is counted with them.
+
+**The first version was wrong.** It took the voxels of about the same value as the click. It gave a good image of the brain, but balls of known volume showed the error: with two grays it took only half of the ball, and with noise almost nothing. It looked for a color, not for an object.
+
+**Limits** (measured, see EXPERIMENT.md): the wall must be darker than about half of the object. If it is not, the region goes through it. A very wide bridge to another object is partly counted. And with only one limit for the whole scan, an object of middle gray inside a brighter one can't be found alone. The user sees the result and can move the two sliders.
 
 ## 13. Ideas we did not keep
 

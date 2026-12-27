@@ -78,7 +78,7 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | FR-22 | The viewer shall give the distance in mm between two clicks on an image, and the voxel and the value under the mouse. | My choice, usual in medical viewers |
 | FR-23 | From at least 2 points, the system shall make planes that follow a smooth curve through them, at equal distances in mm, each one perpendicular to the curve, without turning around it. It shall also make one image of the curve made straight. | My choice, used in medicine for vessels |
 | FR-24 | On the three slices, dragging the line of the chosen plane shall turn the plane around the pivot by the angle of the mouse. | My choice, usual in medical viewers |
-| FR-25 | From one click, the viewer shall find the voxels of about the same value that touch each other, without going through thin passages, show them in color and give their volume in cm³. The user can change the tolerance. | My choice |
+| FR-25 | From one click, the viewer shall find the whole object under it, up to the darker wall around it, without going through thin passages, show it in color and give its volume in cm³. On a ball of known volume the error shall be under 1%. The user can change the limit and the thickness of the passages. | My choice |
 
 ### Errors
 
@@ -125,7 +125,7 @@ Alternative 2b: a row is wrong, or its shape is not valid. The system prints a w
 | FR-22 | `test_viewer.py::test_measure_in_mm`, `test_measure_on_a_csv_uses_the_size_of_the_voxels`, `test_value_under_the_mouse` |
 | FR-23 | `test_curve.py` (all), `test_viewer.py::test_curve_with_clicks`, `test_points_of_a_curve_from_a_csv` |
 | FR-24 | `test_viewer.py::test_dragging_the_orange_line_turns_the_plane`, `test_turning_starts_from_the_image_of_a_movement`, `test_the_plane_of_a_csv_does_not_turn`, `test_curve.py::test_angles_of_a_turn` |
-| FR-25 | `test_region.py` (all), `test_viewer.py::test_region_with_a_click`, `test_region_with_a_tolerance_chosen_by_hand` |
+| FR-25 | `test_region.py` (all), `test_viewer.py::test_region_with_a_click`, `test_region_with_numbers_chosen_by_hand` |
 | ER-1 | `test_ex0.py::test_missing_file_gives_an_error` |
 | ER-2, ER-3 | `test_ex0.py::test_bad_planes_get_an_error_frame_and_the_others_are_cut`, `test_only_bad_planes_still_make_a_video`, `test_professor_example` |
 | ER-2 | `test_bad_input.py::test_bad_rows_give_the_row_number`, `test_nan_and_inf_are_rejected`, `test_empty_csv` |
