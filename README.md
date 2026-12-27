@@ -265,7 +265,7 @@ ex5/
 
 ## Testing
 
-`python -m pytest` runs the 393 tests in a few seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba, the 39 tests of the regions and the 37 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
+`python -m pytest` runs the 393 tests in about 30 seconds (the 27 tests of the CUDA version are skipped without an NVIDIA card, and the 29 tests of Numba, the 39 tests of the regions and the 37 tests of the viewer without their packages). They build their own volumes, so they do not need `MRHead_1.nrrd`.
 
 The tests use volumes where the right answer is known in advance:
 
