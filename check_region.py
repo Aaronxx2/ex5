@@ -1,7 +1,8 @@
-# Checks region.py on balls of known volume (4/3 x pi x radius^3), with different grays inside.
-# Looking at a brain does not prove that its volume is right. Here we know the answer.
+# Checks region.py on balls of known volume (4/3 x pi x radius^3), with different grays inside,
+# and on small dark clots in a bright vessel. Looking at a brain does not prove that its volume is
+# right. Here we know the answer.
 #
-#   python check_region.py                    prints the error of each ball
+#   python check_region.py                    prints the error of each ball and each clot
 #   python check_region.py --image balls.png  also saves what was found, in red
 
 import argparse
@@ -14,6 +15,8 @@ SHAPE = (100, 98, 78)
 CENTER = np.array([49.0, 50, 38])
 RADIUS = 30.0  # mm
 TRUTH = 4 / 3 * np.pi * RADIUS ** 3 / 1000  # cm3
+CLOTS = (4, 5, 7, 9)  # half of the width of each clot, in mm
+VESSEL = 14.0  # radius, in mm
 
 
 def distances():
@@ -64,6 +67,30 @@ def make_balls(seed=0):
     return {name: np.asfortranarray(np.clip(np.round(volume), 0, 255).astype(np.uint8)) for name, volume in balls.items()}
 
 
+def make_clot(width, off=0.0, seed=0):
+    # A body in the air, a vessel full of bright blood that goes through it, and in the vessel a clot
+    # with the same gray as the body (the values are the ones of a CT scan). The clot is 2 times longer
+    # than wide, `off` mm away from the middle, and a stalk of 2.4 mm holds it to the wall.
+    # Returns (volume, the real voxels of the clot).
+    away, _ = distances()
+    x, y, z = np.moveaxis(away, -1, 0)
+    clot = ((x - off) / width) ** 2 + (y / width) ** 2 + (z / (2 * width)) ** 2 <= 1
+    stalk = (np.hypot(y, z) <= 1.2) & (x > off) & (np.hypot(x, y) <= VESSEL)
+    clot = clot & (np.hypot(x, y) <= VESSEL) | stalk
+    volume = np.where(np.hypot(x, y) <= 44, 60, -1000)
+    volume = np.where((np.hypot(x, y) <= VESSEL) & ~clot, 400, volume)
+    for axis in range(3):  # a scanner is not perfectly sharp
+        volume = (np.roll(volume, 1, axis) + 2 * volume + np.roll(volume, -1, axis)) / 4
+    volume = volume + np.random.default_rng(seed).normal(0, 20, SHAPE)
+    return np.asfortranarray(np.round(volume).astype(np.int16)), clot
+
+
+def clot_clicks(width, count, seed=0):
+    # Random voxels in the middle half of the clot: where a person clicks.
+    middle = np.argwhere(np.linalg.norm(distances()[0] / [width, width, 2 * width], axis=-1) <= 0.5)
+    return middle[np.random.default_rng(seed).choice(len(middle), count)]
+
+
 def clicks(count, seed=0):
     # Random voxels of the ball, also near its edge.
     voxels = np.argwhere(distances()[1] <= RADIUS)
@@ -105,6 +132,14 @@ def main(argv=None):
         worst = np.max(np.abs(sizes / TRUTH - 1)) * 100
         print(f"{name:32} from {sizes.min():6.1f} to {sizes.max():6.1f} cm3, biggest error {worst:5.1f}%", flush=True)
         found.append((name, volume, regions[0], sizes[0]))
+    for width in CLOTS:
+        volume, clot = make_clot(width)
+        truth = clot.sum() * np.prod(SPACING) / 1000
+        regions = [find(volume, voxel) for voxel in clot_clicks(width, args.clicks)]
+        sizes = np.array([cubic_cm(region, SPACING) if region else 0 for region in regions])
+        worst = np.max(np.abs(sizes / truth - 1)) * 100
+        name = f"clot of {truth:.2f} cm3 in a vessel"
+        print(f"{name:32} from {sizes.min():6.2f} to {sizes.max():6.2f} cm3, biggest error {worst:5.1f}%", flush=True)
     if args.image:
         save_image(args.image, found)
 

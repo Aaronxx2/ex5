@@ -204,7 +204,7 @@ It takes the fastest version in the 3 cases. The differences between the last co
 - The 342 mm of aorta are in one image. The bright vessel stays in the middle from one end to the other: the points are well placed.
 - The width depends on where we click: 1 or 2 mm between two tries. It is not compared with the measure of a doctor.
 - The points were not clicked by hand: a small script, not in the repository, looked for the center of the vessel, all along it. On average the curve is 0.2 mm from the center that this script finds, 1.6 mm at worst. The curve and the images are made by the program.
-- The region tool does not work on this vessel: one click takes the whole body. There is only one limit for the whole scan, and here it is between the air and the body.
+- One click on the blood with the region tool takes the whole body: the limit of the scan is between the air and the body. A dark object in the blood is found alone, see the next section.
 
 ## Is the volume of a region right?
 
@@ -239,6 +239,34 @@ On real volumes:
 | 6 random clicks in the dough of the croissant | 168.5 cm³ each time, about 1 s per click |
 
 These three are not checked against a known answer. The volume depends on the limit. For the brain the program chose 41 and 5 layers. With 44 it is 1 321 cm³, and with 38 the region goes into the skin (3 040 cm³): 5 layers are not enough any more. So on a head the volume is an estimate, and the image must be checked.
+
+### Small dark objects: clots in a vessel
+
+`python check_region.py --clicks 100` also makes clots in a vessel, with the values of a CT scan (body and clot 60, blood 400, noise 20). A stalk of 2.4 mm holds them to the wall. One click near the middle:
+
+| Real volume | Found by 100 clicks | Biggest error |
+|---|---|---|
+| 0.57 cm³ | always 0.54 cm³ | 4.4% |
+| 1.06 cm³ | always 1.01 cm³ | 4.8% |
+| 2.87 cm³ | always 2.83 cm³ | 1.3% |
+| 6.14 cm³ | always 6.11 cm³ | 0.6% |
+
+Then a harder test, on the real scan of the aorta. A small script, not in the repository, added fake clots to it: irregular shapes, different sizes, grays, noise, blur and contrast. We chose the rules on 50 clots, and measured on 80 other ones, with 6 clicks near the middle of each:
+
+| 80 clots never seen before | Error under 10% | Error under 20% |
+|---|---|---|
+| the same limit (230) and 1 layer every time | 34% of the clicks | 50% |
+| our first version of Mori's idea | 46% | 72% |
+| final version, all the clots | 85% | 97% |
+| final version, clots of more than 0.3 cm³ | 96% | 98% |
+| final version, clots of less than 0.3 cm³ | 58% | 94% |
+
+- The biggest error is 21%, and 9 clicks out of 480 give the whole body.
+- **Glued to the wall** (30 other clots, 180 clicks): 144 clicks give the whole body, because the clot and the wall have the same gray. The 36 other ones are right within 14%.
+- The found volume is often 3% too small: a part of the stalk is not counted.
+- These clots are fake. Real ones can be glued to the wall, or have a gray that is not the same everywhere. We did not try a real one.
+- On 300 random clicks in the tissue of the real scan, this search gives a small object 6 times. In the head, it also finds a dark cavity behind the brain stem (6 cm³), where the program took all the dark voxels before.
+- The brain, the ventricles, the croissant and the 9 balls give exactly the same volumes as before.
 
 ## What we learned
 

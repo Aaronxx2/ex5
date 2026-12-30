@@ -192,7 +192,17 @@ A NRRD file can store the axes in any order and direction. In MRHead x goes to t
 
 **The first version was wrong.** It took the voxels of about the same value as the click. It gave a good image of the brain, but balls of known volume showed the error: with two grays it took only half of the ball, and with noise almost nothing. It looked for a color, not for an object.
 
-**Limits** (measured, see EXPERIMENT.md): the wall must be darker than about half of the object. If it is not, the region goes through it. A very wide bridge to another object is partly counted. And with only one limit for the whole scan, an object of middle gray inside a brighter one can't be found alone. The user sees the result and can move the two sliders.
+**A small dark object inside a bright one.** A blood clot is darker than the blood, but brighter than the air. One limit for the whole scan falls between the air and the body, so the region takes everything, up to the edge of the scan. When this happens, `find_dark` searches again, only in the 50 voxels around the click. The idea is the one of Mori et al. for the bronchi (*Recognition of bronchus in three-dimensional X-ray CT images*, ICPR 1996): raise the limit until the region suddenly leaks, and stop just before.
+
+1. Find the highest limit without a leak, with one layer off. Each step cuts the interval in two, so 9 steps are enough.
+2. Read the gray inside the region, and the bright gray around it (the blood, not the wall). The limit goes in the middle of the two.
+3. If it leaks with this limit, start again with 2 layers off, then 3.
+4. Put the layers back, and 3 more: we took off the corners and the stalk that holds the clot.
+5. Answer only if the object is clear: more than 70% of what is around it is brighter, and the step of gray is more than 5 times the noise. If not, the big region stays, and everybody sees that it is wrong.
+
+Mori's paper is about bright walls around dark air, and it raises the limit little by little. Steps 2 to 5 are ours. We take the piece that touches the click, not the biggest one near it: next to a small clot, the biggest one is the wall of the vessel.
+
+**Limits** (measured, see EXPERIMENT.md): the wall must be darker than about half of the object. If it is not, the region goes through it. A very wide bridge to another object is partly counted. A clot glued to the wall has the same gray as the wall, and can't be found alone. After a click on such an object, moving a slider uses the limit for the whole scan again, without the 3 more layers: the volume changes by a few percent. The user sees the result and can move the two sliders.
 
 ## 13. Ideas we did not keep
 

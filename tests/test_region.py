@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip("numba")
 
 import check_region
-from region import best_passage, cubic_cm, dark_limit, find, grow, is_bright
+from region import best_passage, cubic_cm, dark_limit, find, find_dark, find_whole, first_piece, grow, is_bright, touches_edge
 
 BALLS = check_region.make_balls()
 REAL_BALL = check_region.distances()[1] <= check_region.RADIUS
@@ -129,11 +129,60 @@ def test_object_cut_by_the_edge_of_the_volume():
     assert region.count == pytest.approx(REAL_BALL[49:].sum(), rel=0.01)
 
 
+@pytest.mark.parametrize("width", check_region.CLOTS)
+def test_clot_in_a_vessel(width):
+    # The clot has the gray of the body, and a stalk holds it to the wall.
+    volume, clot = check_region.make_clot(width, seed=width)
+    for voxel in check_region.clot_clicks(width, 5, seed=1):
+        assert touches_edge(find_whole(volume, voxel).mask)  # one limit for the whole scan is not enough
+        region = find(volume, voxel)
+        assert not region.bright and region.limit == pytest.approx(230, abs=35)  # between the clot (60) and the blood (400)
+        assert region.count == pytest.approx(clot.sum(), rel=0.07)
+        assert np.sum(region.mask[~clot]) < 0.07 * clot.sum()
+
+
+def test_clot_near_the_wall():
+    volume, clot = check_region.make_clot(5, off=7)
+    for x in (52, 56, 60):
+        assert find(volume, (x, 50, 38)).count == pytest.approx(clot.sum(), rel=0.1)
+
+
+def test_the_piece_under_the_click_and_not_the_biggest_one():
+    # The click is on a small object. A big one is 2 voxels away, but nothing joins them.
+    allowed = np.zeros((20, 20, 20), dtype=np.uint8, order="F")
+    allowed[4:9, 8:13, 8:13] = 1
+    allowed[10:] = 1
+    piece = first_piece(allowed.copy(order="F"), allowed, (8, 10, 10), 1)
+    assert piece.sum() == 125 and piece[8, 10, 10]
+    # The layers took off the voxel of the click: walk to what is left of the same object.
+    left = allowed.copy(order="F")
+    left[7:9] = 0
+    assert first_piece(left, allowed, (8, 10, 10), 1).sum() == 75
+    assert first_piece(left, allowed, (2, 2, 2), 1) is None  # nothing dark near this click
+
+
+def test_clot_glued_to_the_wall():
+    # Same gray as the wall and no blood between them: nothing can separate them. The answer must
+    # stay the big region that everybody sees is wrong, and never a small volume that looks right.
+    volume, _ = check_region.make_clot(8, off=9)
+    voxel = (57, 50, 38)
+    assert find_dark(volume, voxel) is None
+    assert find(volume, voxel).count == find_whole(volume, voxel).count > 100_000
+
+
+def test_no_small_object_in_the_noise():
+    # The body is only noise: a click there gives the whole body, like before.
+    volume, _ = check_region.make_clot(7)
+    for voxel in ((20, 50, 38), (49, 85, 30), (75, 70, 50), (30, 25, 60)):
+        assert find_dark(volume, voxel) is None
+    assert find_dark(np.zeros((9, 9, 9), dtype=np.uint8), (4, 4, 4)) is None
+
+
 def test_the_program_prints_the_errors(capsys, tmp_path):
     pytest.importorskip("matplotlib")
     pytest.importorskip("PySide6")
     pytest.importorskip("pyqtgraph")
     check_region.main(["--clicks", "1", "--image", str(tmp_path / "balls.png")])
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 1 + len(BALLS) and "113.1 cm3" in lines[0]
+    assert len(lines) == 1 + len(BALLS) + len(check_region.CLOTS) and "113.1 cm3" in lines[0]
     assert (tmp_path / "balls.png").exists()

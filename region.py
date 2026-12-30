@@ -10,7 +10,11 @@
 # The limit and the number of layers are found alone, and the user can change them.
 # From a dark voxel it is the same with bright and dark exchanged.
 #
-# check_region.py measures the errors on balls of known volume.
+# One limit for the whole scan is not enough for a small dark object inside a bright one: a blood clot
+# is darker than the blood, but brighter than the air. The region then runs to the edge of the scan, and
+# we search again, only around the click (see find_dark).
+#
+# check_region.py measures the errors on balls and clots of known volume.
 
 from collections import namedtuple
 
@@ -18,6 +22,8 @@ import numpy as np
 from numba import njit, prange
 
 MOST_LAYERS = 8  # an object that needs more is not separated by its shape
+BOX = 50  # find_dark looks at this number of voxels on each side of the click
+MORE_LAYERS = 3  # find_dark puts back more layers than it took off: the corners, and a part of the stalk
 
 # mask: 1 in the region and 0 outside, same shape as the volume. count: number of voxels inside.
 # limit: between bright and dark. bright: is the region the bright side? passage: number of layers.
@@ -206,6 +212,14 @@ def grow(volume, voxel, limit, passage):
 
 def find(volume, voxel):
     # The same, but it chooses the limit and the number of layers alone.
+    region = find_whole(volume, voxel)
+    if region and touches_edge(region.mask):
+        return find_dark(volume, voxel) or region
+    return region
+
+
+def find_whole(volume, voxel):
+    # With one limit for the whole scan.
     counts, losses, before, best = [], [], None, None
     for region, lost in pieces(volume, voxel, dark_limit(volume)):
         counts.append(region.count)
@@ -228,6 +242,115 @@ def best_passage(counts, losses):
         if losses[passage] > biggest and counts[passage + 1] > 0.8 * counts[passage]:
             best, biggest = passage, losses[passage]
     return best
+
+
+# -- A small dark object inside a bright one, like a clot in a vessel
+#
+# The idea is from Mori et al., "Recognition of bronchus in three-dimensional X-ray CT images", ICPR 1996:
+# raise the limit until the region suddenly leaks out of the object, and stop just before.
+
+def touches_edge(mask):
+    return bool(mask[[0, -1]].any() or mask[:, [0, -1]].any() or mask[:, :, [0, -1]].any())
+
+
+def first_piece(left, allowed, voxel, passage):
+    # The piece of `left` that we meet first when we walk from the click, only on the allowed voxels.
+    # Not the biggest one near the click: next to a small clot, this is the wall of the vessel.
+    distance = passage + 4
+    box, first = around(allowed, voxel, distance)
+    box, goal = np.asfortranarray(box), around(left, voxel, distance)[0]
+    starts = np.argwhere(box)
+    if len(starts) == 0:
+        return None
+    steps = np.abs(starts + first - voxel).sum(axis=1)
+    if steps.min() > 2:
+        return None
+    walked = np.zeros_like(box)
+    walked[tuple(starts[steps.argmin()])] = 1
+    for _ in range(distance):
+        met = np.argwhere(walked & goal)
+        if len(met):
+            piece = np.zeros_like(left)
+            touching(left, piece, *(met[0] + first).tolist())
+            return piece
+        walked = widen(walked, box)
+    return None
+
+
+def dark_piece(box, voxel, limit, passage, more=0):
+    # The dark region with this limit and this number of layers: (mask or None, does it leak?).
+    allowed = left = fill_specks(one_side(box, float(limit), False))
+    for _ in range(passage):
+        left = shrink(left)
+    piece = first_piece(left, allowed, voxel, passage)
+    if piece is None:
+        return None, False
+    leaks = touches_edge(piece)
+    for _ in range(passage + more):
+        piece = widen(piece, allowed)
+    return piece, leaks
+
+
+def before_the_leak(box, voxel, passage):
+    # The highest limit without a leak: (region, limit). Each step cuts the interval in two.
+    region, low, high = None, float(around(box, voxel, 1)[0].min()), float(np.percentile(box, 99))
+    for _ in range(9):
+        limit = (low + high) / 2
+        piece, leaks = dark_piece(box, voxel, limit, passage)
+        if leaks:
+            high = limit
+        else:
+            low = limit
+            region = region if piece is None else piece
+    return region, low
+
+
+def gray_inside(box, mask):
+    middle = shrink(mask)  # without the edge, where the grays are mixed
+    return float(np.median(box[middle > 0] if middle.any() else box[mask > 0]))
+
+
+def bright_around(box, mask):
+    # The bright side of what is 3 or 4 voxels around the region (the blood, and not the wall), and
+    # its share of all that is there.
+    everywhere = np.ones_like(mask)
+    near = widen(widen(mask, everywhere), everywhere)
+    far = widen(widen(near, everywhere), everywhere)
+    values = box[(far > 0) & (near == 0)]
+    bright = values[values >= (gray_inside(box, mask) + np.percentile(values, 90)) / 2]
+    return bright, len(bright) / len(values)
+
+
+def is_clear(box, mask):
+    # A real object, and not a dark spot in the noise: it is really inside something brighter, and the
+    # step between the two is much bigger than the noise.
+    bright, share = bright_around(box, mask)
+    return share > 0.7 and np.median(bright) - gray_inside(box, mask) > 5 * bright.std()
+
+
+def find_dark(volume, voxel):
+    # The dark object under the click, or None. The limit is in the middle, between its gray and the
+    # gray around it. We take off as few layers as possible: 1, or more when it still leaks.
+    volume = ready(volume)
+    box, first = around(volume, voxel, BOX)
+    box, voxel = np.asfortranarray(box), tuple(int(v - f) for v, f in zip(voxel, first))
+    click = float(np.median(around(box, voxel, 1)[0]))
+    for passage in (1, 2, 3):
+        region, leak = before_the_leak(box, voxel, passage)
+        if region is None:
+            continue
+        # Just before the leak the region already goes along the wall: read the gray around it a little sooner.
+        clean, leaks = dark_piece(box, voxel, click + 0.9 * (leak - click), passage)
+        bright = bright_around(box, region if clean is None or leaks else clean)[0]
+        limit = (gray_inside(box, region) + float(np.median(bright))) / 2
+        region, leaks = dark_piece(box, voxel, limit, passage, MORE_LAYERS)
+        if region is not None and not leaks:
+            if not is_clear(box, region):
+                return None
+            mask = np.zeros_like(volume, dtype=np.uint8)
+            mask[tuple(slice(f, f + n) for f, n in zip(first, box.shape))] = region
+            return Region(mask, int(np.count_nonzero(mask)), limit, False, passage)
+    return None
 
 
 def cubic_cm(region, spacing):

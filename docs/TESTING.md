@@ -40,6 +40,8 @@ A test that always passes proves nothing. We broke the code on purpose and ran `
 
 The sphere test alone did not see the first one: it checks the shape, not the place of each pixel. That is why we have both.
 
+The same for the search of a small dark object (`find_dark` in `region.py`): 6 bugs, one after the other, and `test_region.py` finds each of them. The first version of these tests missed two, so we made them stricter.
+
 Bugs found by the tests in the real code:
 
 - the last step went past `b` and `c`, and the last row went out of the image (`random_100.csv`);
@@ -101,7 +103,7 @@ Bugs found by the tests in the real code:
 | `test_versions.py` (5 tests) | small and big jobs, a card that fails, a missing version that the user asked | NumPy for the small job, else the fastest; the next version after a failure; an error when it was asked | FR-18 |
 | `test_orientation.py` (6 tests) | the 48 ways to store a volume (order and direction of the axes), two spaces, a file without directions, 20 random planes on each slice | the left, the back and the head of the patient are always on the right side of the image; the line of a plane is on the plane and on the slice | FR-21 |
 | `test_curve.py` (9 tests) | points on a circle, on a line and on a twisted curve; a bent tube of radius 4 mm, with voxels that are not cubes | equal steps, the right length, planes across the curve that never spin; the tube is always the same disk, and a band of 8 mm when it is unrolled | FR-23, FR-24 |
-| `test_region.py` (10 tests) | 9 balls of radius 30 mm with different grays, noise or a skin around, 5 clicks in each; clicks on the last voxels of the edge; a dark ball; small balls; a ball cut by the edge of the volume; random spots with 4 types of voxels | the volume of the formula within 1%, and the right voxels; exactly the region of a slow NumPy version | FR-25 |
+| `test_region.py` (15 tests) | 9 balls of radius 30 mm with different grays, noise or a skin around, 5 clicks in each; clicks on the last voxels of the edge; a dark ball; small balls; a ball cut by the edge of the volume; random spots with 4 types of voxels; clots in a vessel, near its wall and glued to it; clicks in the noise | the volume of the formula within 1%, and the right voxels; exactly the region of a slow NumPy version; the volume of the clot within 7% (10% near the wall), and no small volume when the clot is glued | FR-25, FR-26 |
 | `test_viewer.py` (32 tests, without a screen) | click on the only bright voxel, turn, path, CSV, MP4; a CSV with 3 good shapes and a wrong one; 30 random shapes in 3D | this voxel becomes the pivot, the files contain the movement; the video is the one of `Ex0.py`, byte for byte; each pixel is at its place, within one voxel; the three views follow a click and the wheel; a line of 12 and 16 mm measures 20 mm; the big image and the slices have the same left; dragging the orange line by 30° turns the plane by 30°; a curve and a region made with real clicks; every tab fits on a screen of 1280 × 720 | FR-15, FR-19 to FR-25, NFR-5 |
 
 ## Not tested automatically
